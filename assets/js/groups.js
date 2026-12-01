@@ -1,0 +1,710 @@
+(function () {
+  const TP = window.TP;
+  const { esc, escAttr, uid, clamp } = TP.util;
+
+  const SYSTEM_EMOJI_GROUPS = [
+    ['常用', TP.cardlib.SYSTEM_EMOJI.slice(0, 12)],
+    ['心情', TP.cardlib.SYSTEM_EMOJI.slice(12)]
+  ];
+
+  function memberOf(group, members, id) {
+    return members.find(m => m.id === id) || { id, name: '群成员', avatar: null };
+  }
+
+  function groupTime(ts) {
+    return TP.util.chatTime ? TP.util.chatTime(ts) : TP.util.formatTime(ts);
+  }
+
+  function surveyHTML(message) {
+    const meta = message.meta || {};
+    const options = Array.isArray(meta.options) ? meta.options : [];
+    const answers = Array.isArray(meta.answers) ? meta.answers : [];
+    return `<div class="bubble bubble-survey">
+      <strong>${TP.icon('survey', 14)} ${esc(meta.question || message.text || '群聊问卷')}</strong>
+      ${options.length ? `<div class="survey-options">${options.map(option => `<span>${esc(option)}</span>`).join('')}</div>` : ''}
+      ${answers.length ? `<div class="survey-answers">${answers.map(answer => `<p><b>${esc(answer.name)}</b>：${esc(answer.answer)}</p>`).join('')}</div>` : ''}
+    </div>`;
+  }
+
+  function originalHTML(message) {
+    if (message.type === 'sticker') return message.stickerUrl ? `<img src="${escAttr(message.stickerUrl)}" alt="已撤回的表情包">` : `<span>${esc(message.stickerEmoji || '🫧')}</span>`;
+    if (message.type === 'emoji') return `<span>${esc(message.text || '🫧')}</span>`;
+    if (message.type === 'image' && message.imageUrl) return `<img src="${escAttr(message.imageUrl)}" alt="已撤回的图片">`;
+    return `<span>${esc(message.text || '')}</span>`;
+  }
+
+  function messageHTML(message, group, members) {
+    const mine = message.sender === 'user';
+    const member = mine ? TP.settings.user : memberOf(group, members, message.roleId);
+    const author = mine ? (TP.settings.user.name || '我') : (message.roleName || member.name);
+    if (message.sender === 'system') {
+      return `<div class="group-system-event" data-mid="${escAttr(message.id)}">${esc(message.text || '')}</div>`;
+    }
+    if (message.recalled) {
+      return `<details class="group-recalled" data-mid="${escAttr(message.id)}">
+        <summary>${esc(author)} 已撤回此消息 <span>查看</span></summary>
+        <div class="group-recalled-body">${originalHTML(message)}</div>
+      </details>`;
+    }
+    let bubble = '';
+    if (message.type === 'sticker') {
+      bubble = `<div class="bubble bubble-sticker">${message.stickerUrl ? `<img src="${escAttr(message.stickerUrl)}" alt="表情包">` : `<span>${esc(message.stickerEmoji || '🫧')}</span>`}</div>`;
+    } else if (message.type === 'emoji') {
+      bubble = `<div class="bubble bubble-emoji-alone">${esc(message.text || '🫧')}</div>`;
+    } else if (message.type === 'image') {
+      bubble = `<div class="bubble bubble-image"><img src="${escAttr(message.imageUrl || '')}" alt="照片"></div>`;
+    } else if (message.type === 'pat') {
+      bubble = `<div class="bubble bubble-pat">${TP.icon('hand', 15)} ${esc(message.text || '轻轻拍了拍你')}</div>`;
+    } else if (message.type === 'survey') {
+      bubble = surveyHTML(message);
+    } else {
+      bubble = `<div class="bubble">${esc(message.text || '')}</div>`;
+    }
+    return `<div class="msg-row ${mine ? 'mine' : 'theirs'} ${message.type === 'sticker' ? 'sticker-row' : ''}" data-mid="${escAttr(message.id)}">
+      ${TP.ui.avatar(mine ? TP.settings.user : member, 36, 'msg-avatar')}
+      <div class="msg-stack">
+        ${!mine ? `<span class="group-msg-author">${esc(author)}</span>` : ''}
+        ${bubble}
+      </div>
+    </div>`;
+  }
+
+  async function putGroupMessage(group, payload) {
+    const message = {
+      id: uid('gm'), contactId: group.id, sender: payload.sender || 'user',
+      type: payload.type || 'text', text: payload.text || '',
+      imageUrl: payload.imageUrl || null, stickerUrl: payload.stickerUrl || null,
+      stickerEmoji: payload.stickerEmoji || null, quote: payload.quote || null,
+      meta: payload.meta || {}, roleId: payload.roleId || null,
+      roleName: payload.roleName || null, roleAvatar: payload.roleAvatar || null,
+      createdAt: Date.now(), read: payload.read !== undefined ? payload.read : true
+    };
+    await TP.db.put('messages', message);
+    return message;
+  }
+
+  function appendMessage(root, message, group, members) {
+    const list = root.querySelector('#groupMessages');
+    if (!list) return;
+    list.insertAdjacentHTML('beforeend', messageHTML(message, group, members));
+    const scroll = root.querySelector('#groupChatScroll');
+    if (scroll) scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  function showTyping(root, visible) {
+    const pill = root.querySelector('#groupTypingPill');
+    if (pill) pill.hidden = !visible;
+    if (visible) {
+      const scroll = root.querySelector('#groupChatScroll');
+      if (scroll) scroll.scrollTop = scroll.scrollHeight;
+    }
+  }
+
+  async function pickGroupUserText(groupId) {
+    const messages = await TP.db.getAllBy('messages', 'contactId', groupId);
+    const userTexts = messages.filter(m => m.sender === 'user' && m.type === 'text' && m.text);
+    return userTexts.length ? userTexts[Math.floor(Math.random() * userTexts.length)] : null;
+  }
+
+  function scheduleGroupRecall(group, message, member) {
+    const chance = clamp(member.behavior?.recallChance ?? 7, 0, 20);
+    if (!chance || Math.random() * 100 >= chance) return;
+    if (!['text', 'sticker', 'emoji', 'pat', 'image'].includes(message.type)) return;
+    const delay = 1500 + Math.floor(Math.random() * 2700);
+    setTimeout(async () => {
+      try {
+        const fresh = await TP.db.get('messages', message.id);
+        if (!fresh || fresh.recalled) return;
+        fresh.recalled = true;
+        fresh.recalledAt = Date.now();
+        await TP.db.put('messages', fresh);
+        window.dispatchEvent(new CustomEvent('tp:group-message-updated', { detail: fresh }));
+      } catch (_) {}
+    }, delay);
+  }
+
+  async function groupReplies(group, members, userText, onMessage) {
+    if (!members.length) return;
+    const cards = await TP.db.all('cards');
+    let sent = 0;
+    let missing = false;
+    for (const member of members) {
+      const b = member.behavior || {};
+      // 已读不回：与单聊同一开关、同一概率。
+      if (b.readNoReply && Math.random() * 100 < clamp(b.readNoReplyChance ?? 2, 1, 5)) {
+        const notice = await putGroupMessage(group, {
+          sender: 'system', type: 'event', text: `【${member.name}已读不回】`, read: true
+        });
+        if (onMessage) onMessage(notice);
+        continue;
+      }
+      const textCards = TP.cardlib.replyCards(cards, member.id, ['text', 'note']);
+      const otherCards = TP.cardlib.replyCards(cards, member.id, ['sticker', 'emoji', 'pat']);
+      let payload = null;
+      if (textCards.length && (Math.random() * 100 < clamp(b.textChance ?? 90, 10, 100) || !otherCards.length)) {
+        const card = textCards[Math.floor(Math.random() * textCards.length)];
+        payload = TP.cardlib.messagePayload(card);
+      } else if (otherCards.length) {
+        const card = otherCards[Math.floor(Math.random() * otherCards.length)];
+        payload = TP.cardlib.messagePayload(card);
+      } else if (textCards.length) {
+        const card = textCards[Math.floor(Math.random() * textCards.length)];
+        payload = TP.cardlib.messagePayload(card);
+      }
+      if (!payload) { missing = true; continue; }
+      await new Promise(r => setTimeout(r, 500 + Math.random() * 1000));
+      const message = await putGroupMessage(group, {
+        sender: 'role', roleId: member.id, roleName: member.name,
+        roleAvatar: member.avatar || null, ...payload, read: false
+      });
+      if (onMessage) onMessage(message);
+      sent++;
+      scheduleGroupRecall(group, message, member);
+      if (TP.notify) TP.notify.onRoleMessage(member, message);
+
+      // 表情包 / 拍一拍 / emoji 的额外发送概率沿用角色行为管理。
+      if (Math.random() * 100 < clamp(b.stickerChance ?? 25, 10, 50)) {
+        const stickers = TP.cardlib.replyCards(cards, member.id, ['sticker']);
+        if (stickers.length) {
+          await new Promise(r => setTimeout(r, 300 + Math.random() * 600));
+          const card = stickers[Math.floor(Math.random() * stickers.length)];
+          const extra = await putGroupMessage(group, {
+            sender: 'role', roleId: member.id, roleName: member.name,
+            roleAvatar: member.avatar || null, ...TP.cardlib.messagePayload(card), read: false
+          });
+          if (onMessage) onMessage(extra);
+          scheduleGroupRecall(group, extra, member);
+        }
+      }
+      if (Math.random() * 100 < clamp(b.patChance ?? 15, 10, 30)) {
+        const pats = TP.cardlib.replyCards(cards, member.id, ['pat']);
+        if (pats.length) {
+          await new Promise(r => setTimeout(r, 250 + Math.random() * 500));
+          const card = pats[Math.floor(Math.random() * pats.length)];
+          const extra = await putGroupMessage(group, {
+            sender: 'role', roleId: member.id, roleName: member.name,
+            roleAvatar: member.avatar || null, ...TP.cardlib.messagePayload(card), read: false
+          });
+          if (onMessage) onMessage(extra);
+          scheduleGroupRecall(group, extra, member);
+        }
+      }
+      if (Math.random() * 100 < clamp(b.emojiAloneChance ?? 12, 10, 20)) {
+        const emojis = TP.cardlib.replyCards(cards, member.id, ['emoji']);
+        if (emojis.length) {
+          await new Promise(r => setTimeout(r, 220 + Math.random() * 500));
+          const card = emojis[Math.floor(Math.random() * emojis.length)];
+          const extra = await putGroupMessage(group, {
+            sender: 'role', roleId: member.id, roleName: member.name,
+            roleAvatar: member.avatar || null, ...TP.cardlib.messagePayload(card), read: false
+          });
+          if (onMessage) onMessage(extra);
+          scheduleGroupRecall(group, extra, member);
+        }
+      }
+
+      // 拾取用户说过的话：与单聊同一开关、同一概率。
+      if (b.chatPickup && Math.random() * 100 < clamp(b.chatPickupChance ?? 8, 1, 20)) {
+        const stolen = await pickGroupUserText(group.id);
+        if (stolen) {
+          await new Promise(r => setTimeout(r, 500 + Math.random() * 700));
+          const notice = await putGroupMessage(group, {
+            sender: 'system', type: 'event',
+            text: `【拾取】${member.name}拾取了你刚才说过的一句话。`,
+            meta: { pickedNotice: true, originalMessageId: stolen.id }, read: true
+          });
+          if (onMessage) onMessage(notice);
+          const picked = await putGroupMessage(group, {
+            sender: 'role', roleId: member.id, roleName: member.name,
+            roleAvatar: member.avatar || null, type: 'text', text: stolen.text,
+            meta: { pickedFromUser: true, originalMessageId: stolen.id }, read: false
+          });
+          if (onMessage) onMessage(picked);
+          sent++;
+          scheduleGroupRecall(group, picked, member);
+        }
+      }
+    }
+    if (!sent && missing) {
+      const member = members[0];
+      const message = await putGroupMessage(group, {
+        sender: 'role', roleId: member.id, roleName: member.name,
+        roleAvatar: member.avatar || null, type: 'text',
+        text: TP.cardlib.CARD_MISSING_HINT, meta: { cardMissing: true }, read: false
+      });
+      if (onMessage) onMessage(message);
+    }
+  }
+
+  async function openGroupComposerColor(group, onDone) {
+    const presets = ['#121216', '#4f4f59', '#0a84ff', '#c56f8d', '#3f9c6b', '#8a5cf6'];
+    let chosen = group.composerColor || null;
+    const handle = TP.ui.sheet({
+      title: '输入栏文字颜色',
+      subtitle: '只作用于这个群聊的底部输入栏，不影响 + 号里的功能。',
+      body: `<div class="form-stack">
+        <div class="composer-color-preview" id="groupComposerPreview" style="--composer-color:${chosen || '#121216'}">
+          <span class="composer-preview-tool">${TP.icon('smile', 20)}</span>
+          <span class="composer-preview-input">发消息到群聊…</span>
+          <span class="composer-preview-tool">${TP.icon('plus', 20)}</span>
+        </div>
+        <label class="field"><span>色盘选择</span><input type="color" id="groupComposerPicker" value="${chosen || '#121216'}"></label>
+        <div class="composer-color-presets">${presets.map(color => `<button type="button" class="composer-color-dot ${chosen === color ? 'selected' : ''}" data-group-composer-color="${color}" style="--swatch:${color}" aria-label="${color}"></button>`).join('')}</div>
+        <p class="form-hint">${TP.icon('palette', 14)} 输入文字、表情按钮和 + 按钮会使用这个颜色；只保存在本机。</p>
+      </div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-ghost danger-text" id="clearGroupComposerColor">恢复默认</button><button class="btn btn-primary" id="saveGroupComposerColor">保存并应用</button>`
+    });
+    const preview = handle.card.querySelector('#groupComposerPreview');
+    const picker = handle.card.querySelector('#groupComposerPicker');
+    const applyPreview = (color) => {
+      chosen = color || null;
+      preview.style.setProperty('--composer-color', color || '#121216');
+      picker.value = color || '#121216';
+      handle.card.querySelectorAll('[data-group-composer-color]').forEach(btn => btn.classList.toggle('selected', btn.dataset.groupComposerColor === color));
+    };
+    picker.addEventListener('input', () => applyPreview(picker.value));
+    handle.card.querySelectorAll('[data-group-composer-color]').forEach(btn => btn.addEventListener('click', () => applyPreview(btn.dataset.groupComposerColor)));
+    const persist = async (color) => {
+      group.composerColor = color || null;
+      group.updatedAt = Date.now();
+      await TP.db.put('groups', group);
+      const wrap = document.querySelector('.group-composer');
+      if (wrap) {
+        if (color) wrap.style.setProperty('--composer-color', color);
+        else wrap.style.removeProperty('--composer-color');
+      }
+      handle.close();
+      TP.ui.toast(color ? '群聊输入栏文字颜色已应用' : '已恢复默认输入栏颜色', { type: 'success' });
+      if (onDone) onDone();
+    };
+    handle.card.querySelector('#saveGroupComposerColor').addEventListener('click', () => persist(chosen));
+    handle.card.querySelector('#clearGroupComposerColor').addEventListener('click', () => persist(null));
+  }
+
+  async function openGroupEdit(group, members, onDone) {
+    let avatar = group.avatar || null;
+    const handle = TP.ui.sheet({
+      title: '编辑群聊资料',
+      subtitle: `${members.length} 位角色`,
+      body: `<div class="form-stack">
+        <div class="group-edit-avatar"><span id="groupEditAvatarPreview">${avatar ? `<img src="${escAttr(avatar)}" alt="群头像">` : TP.icon('users', 28)}</span><button class="btn btn-secondary btn-sm" id="groupPickAvatar">${TP.icon('image', 15)} 更换群头像</button></div>
+        <label class="field"><span>群聊名称</span><input id="groupEditName" maxlength="30" value="${escAttr(group.name || '')}"></label>
+        <label class="field"><span>群公告</span><textarea id="groupEditAnnouncement" rows="5" maxlength="500" placeholder="写一条群公告……">${esc(group.announcement || '')}</textarea></label>
+      </div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="saveGroupEdit">保存</button>`
+    });
+    handle.card.querySelector('#groupPickAvatar').addEventListener('click', async () => {
+      const files = await TP.files.pickFiles({ accept: 'image/*' });
+      if (!files[0]) return;
+      try {
+        avatar = await TP.files.compressImage(files[0], { max: 500, quality: 0.86 });
+        handle.card.querySelector('#groupEditAvatarPreview').innerHTML = `<img src="${escAttr(avatar)}" alt="群头像">`;
+      } catch (_) { TP.ui.toast('头像读取失败', { type: 'error' }); }
+    });
+    handle.card.querySelector('#saveGroupEdit').addEventListener('click', async () => {
+      group.name = handle.card.querySelector('#groupEditName').value.trim() || group.name;
+      group.announcement = handle.card.querySelector('#groupEditAnnouncement').value.trim();
+      if (avatar) group.avatar = avatar;
+      group.updatedAt = Date.now();
+      await TP.db.put('groups', group);
+      handle.close();
+      TP.ui.toast('群聊资料已保存', { type: 'success' });
+      if (onDone) onDone();
+    });
+  }
+
+  async function openGroupBackground(group, onDone) {
+    let value = group.chatBg || null;
+    const handle = TP.ui.sheet({
+      title: '群聊背景',
+      subtitle: '只作用于这个群聊',
+      body: `<div class="form-stack">
+        <div class="chat-bg-preview" id="groupBgPreview" style="${value ? `background-image:url('${escAttr(value)}')` : ''}">${value ? '' : '<span>默认浅灰背景</span>'}</div>
+        <button class="btn btn-secondary btn-sm" id="groupBgPick">${TP.icon('image', 15)} 从相册 / 本地选择</button>
+      </div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-ghost danger-text" id="clearGroupBg">恢复默认</button><button class="btn btn-primary" id="saveGroupBg">保存</button>`
+    });
+    handle.card.querySelector('#groupBgPick').addEventListener('click', async () => {
+      const files = await TP.files.pickFiles({ accept: 'image/*' });
+      if (!files[0]) return;
+      try {
+        value = await TP.files.compressImage(files[0], { max: 1400, quality: 0.84 });
+        const preview = handle.card.querySelector('#groupBgPreview');
+        preview.style.backgroundImage = `url('${value}')`;
+        preview.innerHTML = '';
+      } catch (_) { TP.ui.toast('背景读取失败', { type: 'error' }); }
+    });
+    handle.card.querySelector('#clearGroupBg').addEventListener('click', async () => {
+      group.chatBg = null;
+      await TP.db.put('groups', group);
+      handle.close();
+      if (onDone) onDone();
+    });
+    handle.card.querySelector('#saveGroupBg').addEventListener('click', async () => {
+      group.chatBg = value;
+      await TP.db.put('groups', group);
+      handle.close();
+      if (onDone) onDone();
+    });
+  }
+
+  async function openGroupBubbleCss(group, onDone) {
+    const handle = TP.ui.sheet({
+      title: '群聊气泡 CSS',
+      subtitle: '只作用于这个群聊',
+      body: `<div class="form-stack"><label class="field"><span>CSS 指令</span><textarea id="groupBubbleCss" rows="9" spellcheck="false" placeholder="/* 例如：\n.bubble { border-radius: 16px; }\n.msg-row.mine .bubble { background: #95ec69; color: #111; }\n*/">${esc(group.bubbleCss || '')}</textarea></label><p class="form-hint">${TP.icon('shield', 14)} 留空保存可恢复默认气泡。</p></div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="saveGroupBubbleCss">保存</button>`
+    });
+    handle.card.querySelector('#saveGroupBubbleCss').addEventListener('click', async () => {
+      group.bubbleCss = handle.card.querySelector('#groupBubbleCss').value.trim() || null;
+      await TP.db.put('groups', group);
+      handle.close();
+      if (onDone) onDone();
+    });
+  }
+
+  async function openGroupSurvey(group, members, onDone) {
+    if (!members.length) { TP.ui.toast('群里还没有成员', { type: 'error' }); return; }
+    const handle = TP.ui.sheet({
+      title: '群聊问卷调查',
+      subtitle: '所有角色一起回答，或指定一位角色回答。',
+      body: `<div class="form-stack">
+        <label class="field"><span>问题</span><textarea id="groupSurveyQuestion" rows="3" maxlength="300" placeholder="想问大家什么？"></textarea></label>
+        <label class="field"><span>回答者</span><select id="groupSurveyTarget"><option value="all">所有角色一起回答</option>${members.map(m => `<option value="${escAttr(m.id)}">只让 ${esc(m.name)} 回答</option>`).join('')}</select></label>
+        <label class="field"><span>题型</span><select id="groupSurveyType"><option value="single">单选题</option><option value="multiple">多选题</option><option value="card">字卡回复</option></select></label>
+        <label class="field" id="groupSurveyOptionsWrap"><span>选项（每行一个）</span><textarea id="groupSurveyOptions" rows="4" placeholder="选项一\n选项二\n选项三"></textarea></label>
+      </div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="sendGroupSurvey">发送问卷</button>`
+    });
+    const typeSel = handle.card.querySelector('#groupSurveyType');
+    const optionsWrap = handle.card.querySelector('#groupSurveyOptionsWrap');
+    typeSel.addEventListener('change', () => { optionsWrap.hidden = typeSel.value === 'card'; });
+    handle.card.querySelector('#sendGroupSurvey').addEventListener('click', async () => {
+      const question = handle.card.querySelector('#groupSurveyQuestion').value.trim();
+      if (!question) { TP.ui.toast('请填写问题', { type: 'error' }); return; }
+      const type = typeSel.value;
+      const options = handle.card.querySelector('#groupSurveyOptions').value.split('\n').map(s => s.trim()).filter(Boolean);
+      if ((type === 'single' || type === 'multiple') && !options.length) { TP.ui.toast('请至少填写一个选项', { type: 'error' }); return; }
+      const targetValue = handle.card.querySelector('#groupSurveyTarget').value;
+      const targets = targetValue === 'all' ? members : members.filter(m => m.id === targetValue);
+      if (!targets.length) { TP.ui.toast('没有可回答的角色', { type: 'error' }); return; }
+      const survey = await putGroupMessage(group, {
+        sender: 'user', type: 'survey', text: question,
+        meta: { question, options, surveyType: type, targetLabel: targetValue === 'all' ? '所有角色' : targets[0].name, answers: [] },
+        read: true
+      });
+      handle.close();
+      const cards = await TP.db.all('cards');
+      const answers = [];
+      for (const member of targets) {
+        await new Promise(r => setTimeout(r, 450 + Math.random() * 800));
+        let answer = '';
+        if (type === 'single') answer = options[Math.floor(Math.random() * options.length)];
+        else if (type === 'multiple') {
+          const shuffled = [...options].sort(() => Math.random() - 0.5);
+          answer = shuffled.slice(0, Math.min(options.length, 1 + Math.floor(Math.random() * 2))).join('、');
+        } else {
+          const card = TP.cardlib.pickFrom(cards, member.id, ['text', 'note']);
+          answer = card ? TP.cardlib.replyTextOf(card) : TP.cardlib.CARD_MISSING_HINT;
+        }
+        answers.push({ name: member.name, answer });
+        await putGroupMessage(group, {
+          sender: 'role', roleId: member.id, roleName: member.name,
+          roleAvatar: member.avatar || null, type: 'text',
+          text: `【问卷】${question}\n回答：${answer}`,
+          meta: { surveyAnswer: true, memberName: member.name }, read: false
+        });
+      }
+      survey.meta = { ...(survey.meta || {}), answers };
+      await TP.db.put('messages', survey);
+      if (onDone) onDone(null, answers);
+    });
+  }
+
+  TP.screens.groupChat = {
+    async render(params = {}) {
+      const [group, contacts, messages] = await Promise.all([
+        TP.db.get('groups', params.id),
+        TP.db.all('contacts'),
+        TP.db.getAllBy('messages', 'contactId', params.id)
+      ]);
+      if (!group) return { html: `<div class="app-view">${TP.ui.navbar('群聊', { back: true })}<div class="screen-scroll">${TP.ui.emptyState('users', '群聊不存在')}</div></div>` };
+      messages.sort((a, b) => a.createdAt - b.createdAt);
+      const members = (group.memberIds || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
+      let body = '';
+      let lastTs = 0;
+      messages.forEach(m => {
+        if (!lastTs || m.createdAt - lastTs > 5 * 60 * 1000) body += `<div class="chat-time"><span>${esc(groupTime(m.createdAt))}</span></div>`;
+        body += messageHTML(m, group, members);
+        lastTs = m.createdAt;
+      });
+      if (!body) body = `<div class="chat-empty-intro group-empty"><div class="chat-empty-avatar">${TP.ui.avatar(group, 66)}</div><h3>${esc(group.name)}</h3><p>${members.length} 位角色在群里。说第一句话吧。</p></div>`;
+      const bg = group.chatBg ? `style="--chat-bg-image:url('${escAttr(group.chatBg)}')"` : '';
+      const bubbleStyle = group.bubbleCss ? `<style id="groupBubbleCustomCss">${String(group.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>` : '';
+      const html = `<div class="app-view chat-view group-chat-view" ${bg}>
+        ${bubbleStyle}
+        <header class="chat-navbar tart-glass">
+          <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回">${TP.icon('chevron-left', 27)}</button></div>
+          <button class="chat-title" id="groupTitle"><strong>${esc(group.name)}</strong><small>群聊 · ${members.length} 位角色</small></button>
+          <div class="chat-nav-right"><button class="chat-more" id="groupMore" aria-label="群聊信息">${TP.icon('ellipsis', 24)}</button></div>
+        </header>
+        ${group.announcement ? `<div class="group-announcement">${TP.icon('pin', 13)} <span>${esc(group.announcement)}</span></div>` : ''}
+        <div class="chat-scroll" id="groupChatScroll"><div class="chat-messages" id="groupMessages">${body}</div><div class="chat-scroll-anchor"></div></div>
+        <div class="chat-composer-wrap tart-glass group-composer" ${group.composerColor ? `style="--composer-color:${escAttr(group.composerColor)}"` : ''}>
+          <div class="typing-pill" id="groupTypingPill" hidden><span class="typing-pill-dots"><i></i><i></i><i></i></span><span>群成员正在输入</span></div>
+          <div class="chat-composer">
+            <button class="composer-tool" id="groupEmojiToggle" aria-label="表情">${TP.icon('smile', 23)}</button>
+            <div class="composer-input-wrap"><input id="groupInput" type="text" placeholder="发消息到群聊…" autocomplete="off"></div>
+            <button class="send-btn" id="groupSend" disabled>发送</button>
+            <button class="composer-tool" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
+          </div>
+          <div class="chat-panel" id="groupEmojiPanel" hidden>
+            <div class="panel-tabs"><button class="active" data-group-emoji-tab="emoji">表情</button><button data-group-emoji-tab="stickers">贴纸</button><span class="panel-tip">用户专属字卡库</span></div>
+            <div class="emoji-panel-body" id="groupEmojiBody"></div>
+          </div>
+          <div class="chat-panel plus-panel" id="groupPlusPanel" hidden>
+            <div class="plus-grid">
+              <button data-group-plus="photo"><span class="plus-icon">${TP.icon('photo', 23)}</span>相册照片</button>
+              <button data-group-plus="pat"><span class="plus-icon">${TP.icon('hand', 23)}</span>拍一拍</button>
+              <button data-group-plus="survey"><span class="plus-icon">${TP.icon('survey', 23)}</span>问卷调查</button>
+              <button data-group-plus="background"><span class="plus-icon">${TP.icon('image', 23)}</span>聊天背景</button>
+              <button data-group-plus="bubblecss"><span class="plus-icon">${TP.icon('edit', 23)}</span>气泡 CSS</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+      return { html };
+    },
+
+    async mount(root, params, ctx) {
+      const [group, contacts, msgs] = await Promise.all([
+        TP.db.get('groups', params.id),
+        TP.db.all('contacts'),
+        TP.db.getAllBy('messages', 'contactId', params.id)
+      ]);
+      if (!group) return;
+      const members = (group.memberIds || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
+      function onGroupMessageUpdated(e) {
+        const message = e.detail;
+        if (!message || message.contactId !== group.id) return;
+        const el = root.querySelector(`[data-mid="${message.id}"]`);
+        if (el) el.outerHTML = messageHTML(message, group, members);
+      }
+      window.addEventListener('tp:group-message-updated', onGroupMessageUpdated);
+      if (ctx) ctx.onDestroy(() => window.removeEventListener('tp:group-message-updated', onGroupMessageUpdated));
+      const input = root.querySelector('#groupInput');
+      const send = root.querySelector('#groupSend');
+      const scroll = root.querySelector('#groupChatScroll');
+      const emojiPanel = root.querySelector('#groupEmojiPanel');
+      const plusPanel = root.querySelector('#groupPlusPanel');
+      for (const m of msgs.filter(m => m.sender === 'role' && !m.read)) { m.read = true; await TP.db.put('messages', m); }
+      setTimeout(() => scroll.scrollTop = scroll.scrollHeight, 50);
+      input.addEventListener('input', () => { send.disabled = !input.value.trim(); });
+      input.addEventListener('focus', () => {
+        setTimeout(() => { scroll.scrollTop = scroll.scrollHeight; }, 320);
+        setTimeout(() => { scroll.scrollTop = scroll.scrollHeight; }, 620);
+      });
+      const closePanels = () => { emojiPanel.hidden = true; plusPanel.hidden = true; };
+      const scrollBottom = () => { scroll.scrollTop = scroll.scrollHeight; };
+
+      const respond = async () => {
+        showTyping(root, true);
+        try {
+          await groupReplies(group, members, input.value, message => appendMessage(root, message, group, members));
+        } finally {
+          showTyping(root, false);
+        }
+      };
+      const doSend = async () => {
+        const text = input.value.trim();
+        if (!text) return;
+        input.value = ''; send.disabled = true; closePanels();
+        const message = await putGroupMessage(group, { sender: 'user', type: 'text', text, read: true });
+        appendMessage(root, message, group, members);
+        scrollBottom();
+        respond();
+      };
+      send.addEventListener('click', doSend);
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSend(); } });
+
+      root.querySelector('#groupEmojiToggle').addEventListener('click', () => {
+        plusPanel.hidden = true;
+        emojiPanel.hidden = !emojiPanel.hidden;
+        if (!emojiPanel.hidden) renderEmojiTab('emoji');
+      });
+      root.querySelector('#groupPlusToggle').addEventListener('click', () => {
+        emojiPanel.hidden = true;
+        plusPanel.hidden = !plusPanel.hidden;
+      });
+      root.querySelectorAll('[data-group-emoji-tab]').forEach(btn => btn.addEventListener('click', () => renderEmojiTab(btn.dataset.groupEmojiTab)));
+      const insertAtCursor = (text) => {
+        const start = input.selectionStart || 0;
+        const end = input.selectionEnd || 0;
+        input.value = input.value.slice(0, start) + text + input.value.slice(end);
+        input.selectionStart = input.selectionEnd = start + text.length;
+        input.focus();
+        send.disabled = !input.value.trim();
+      };
+      async function sendPayload(payload) {
+        closePanels();
+        const message = await putGroupMessage(group, { sender: 'user', ...payload, read: true });
+        appendMessage(root, message, group, members);
+        scrollBottom();
+        respond();
+      }
+      async function sendEmoji(card) {
+        await sendPayload({ type: 'emoji', text: card.front || '🫧', meta: { cardId: card.id, cardKind: 'emoji' } });
+      }
+      function renderEmojiTab(tab) {
+        const body = root.querySelector('#groupEmojiBody');
+        root.querySelectorAll('[data-group-emoji-tab]').forEach(b => b.classList.toggle('active', b.dataset.groupEmojiTab === tab));
+        if (tab === 'emoji') {
+          body.innerHTML = SYSTEM_EMOJI_GROUPS.map(([name, list]) => `<div class="emoji-group"><h4>${name}</h4><div class="emoji-grid">${list.map(e => `<button class="emoji-item" data-group-emoji="${e}">${e}</button>`).join('')}</div></div>`).join('') +
+            `<div class="emoji-group user-emoji-group" id="groupUserEmojiGroup" hidden><h4>我的字卡 · emoji</h4><div class="emoji-grid" id="groupUserEmojiGrid"></div></div>`;
+          body.querySelectorAll('[data-group-emoji]').forEach(btn => btn.addEventListener('click', () => insertAtCursor(btn.dataset.groupEmoji)));
+          TP.db.all('cards').then(cards => {
+            const custom = TP.cardlib.cardsIn(cards, { scope: 'user', kind: 'emoji' }).filter(card => !TP.cardlib.isSystemCard(card));
+            const groupEl = body.querySelector('#groupUserEmojiGroup');
+            const grid = body.querySelector('#groupUserEmojiGrid');
+            if (!groupEl || !grid || !custom.length) return;
+            groupEl.hidden = false;
+            grid.innerHTML = custom.map(card => `<button class="emoji-item" data-group-user-emoji="${escAttr(card.id)}">${esc(card.front || '🫧')}</button>`).join('');
+            grid.querySelectorAll('[data-group-user-emoji]').forEach(btn => btn.addEventListener('click', () => {
+              const card = custom.find(c => c.id === btn.dataset.groupUserEmoji);
+              if (card) sendEmoji(card);
+            }));
+          });
+        } else {
+          body.innerHTML = `<div class="sticker-section-head"><h4>用户字卡库 · 表情包</h4><button class="text-action" id="groupGoSticker">${TP.icon('plus', 14)} 添加表情包</button></div><div class="sticker-library-groups"><span class="sticker-loading">正在读取…</span></div>`;
+          body.querySelector('#groupGoSticker').addEventListener('click', () => { closePanels(); TP.router.go({ name: 'cards', params: { scope: 'user', kind: 'sticker' } }); });
+          Promise.all([TP.db.all('cards'), TP.db.all('cardGroups')]).then(([cards, groups]) => {
+            const box = body.querySelector('.sticker-library-groups');
+            if (!box) return;
+            const stickers = TP.cardlib.cardsIn(cards, { scope: 'user', kind: 'sticker' });
+            if (!stickers.length) {
+              box.innerHTML = `<div class="sticker-library-empty">${TP.icon('sticker', 26)}<p>用户专属字卡库里还没有表情包。</p><button class="btn btn-primary btn-sm" id="groupGoStickerEmpty">去添加</button></div>`;
+              box.querySelector('#groupGoStickerEmpty').addEventListener('click', () => { closePanels(); TP.router.go({ name: 'cards', params: { scope: 'user', kind: 'sticker' } }); });
+              return;
+            }
+            const sections = [];
+            TP.cardlib.groupsIn(groups, { scope: 'user', kind: 'sticker' }).forEach(g => {
+              const list = stickers.filter(s => s.groupId === g.id);
+              if (list.length) sections.push(`<div class="sticker-group-block"><h5>${TP.icon('folder', 13)} ${esc(g.name)}</h5><div class="sticker-grid">${list.map(s => `<button class="sticker-item custom" data-group-sticker="${escAttr(s.id)}"><img src="${escAttr(s.dataUrl)}" alt="${escAttr(s.front || '表情包')}" loading="lazy"></button>`).join('')}</div></div>`);
+            });
+            const ungrouped = stickers.filter(s => !s.groupId);
+            if (ungrouped.length) sections.push(`<div class="sticker-group-block"><h5>${TP.icon('sticker', 13)} 未分组</h5><div class="sticker-grid">${ungrouped.map(s => `<button class="sticker-item custom" data-group-sticker="${escAttr(s.id)}"><img src="${escAttr(s.dataUrl)}" alt="${escAttr(s.front || '表情包')}" loading="lazy"></button>`).join('')}</div></div>`);
+            box.innerHTML = sections.join('');
+            box.querySelectorAll('[data-group-sticker]').forEach(btn => btn.addEventListener('click', () => {
+              const sticker = stickers.find(s => s.id === btn.dataset.groupSticker);
+              if (sticker) sendPayload({ type: 'sticker', stickerUrl: sticker.dataUrl, text: sticker.front || '' });
+            }));
+          });
+        }
+      }
+
+      root.querySelectorAll('[data-group-plus]').forEach(btn => btn.addEventListener('click', async () => {
+        const action = btn.dataset.groupPlus;
+        closePanels();
+        if (action === 'photo') {
+          const files = await TP.files.pickFiles({ accept: 'image/*' });
+          if (!files[0]) return;
+          try {
+            const imageUrl = await TP.files.compressImage(files[0], { max: 1200, quality: 0.85 });
+            await sendPayload({ type: 'image', imageUrl });
+          } catch (_) { TP.ui.toast('照片读取失败', { type: 'error' }); }
+        }
+        if (action === 'pat') {
+          const cards = await TP.db.all('cards');
+          const pats = TP.cardlib.cardsIn(cards, { scope: 'user', kind: 'pat' });
+          if (!pats.length) { TP.ui.toast('用户专属字卡库里还没有拍一拍', { type: 'error' }); return; }
+          const value = await TP.ui.actionSheet({ title: '选择拍一拍', options: pats.slice(0, 12).map(card => ({ label: card.front || '轻轻拍了拍你', icon: 'hand', value: card.id })) });
+          const card = pats.find(c => c.id === value);
+          if (card) await sendPayload({ type: 'pat', text: card.front || '轻轻拍了拍你', meta: { cardId: card.id, cardKind: 'pat' } });
+        }
+        if (action === 'survey') await openGroupSurvey(group, members, () => {
+          if (TP.router.current.name === 'groupChat' && TP.router.current.params.id === group.id) TP.router.refresh();
+        });
+        if (action === 'background') await openGroupBackground(group, () => TP.router.refresh());
+        if (action === 'bubblecss') await openGroupBubbleCss(group, () => TP.router.refresh());
+      }));
+
+      const openMore = async () => {
+        const value = await TP.ui.actionSheet({
+          title: group.name,
+          options: [
+            { label: '编辑群聊资料', icon: 'edit', value: 'edit' },
+            { label: '输入栏文字颜色', icon: 'palette', value: 'composerColor', sub: group.composerColor ? '已应用' : '可选' },
+            { label: '查看成员', icon: 'users', value: 'members' },
+            { label: '解散群聊', icon: 'trash', value: 'delete', danger: true }
+          ]
+        });
+        if (value === 'edit') await openGroupEdit(group, members, () => TP.router.refresh());
+        if (value === 'composerColor') await openGroupComposerColor(group);
+        if (value === 'members') {
+          await TP.ui.sheet({
+            title: group.name,
+            subtitle: `${members.length} 位角色`,
+            body: `<div class="group-member-list">${members.map(m => `<div class="group-member-row">${TP.ui.avatar(m, 38)}<span><strong>${esc(m.name)}</strong><small>${esc(m.relation || '角色')}</small></span></div>`).join('') || '<p class="comment-empty">这个群还没有成员。</p>'}</div>`
+          });
+        }
+        if (value === 'delete') {
+          const ok = await TP.ui.dialog({ title: `解散「${group.name}」？`, message: '群聊消息会一并删除，角色档案不会受影响。', confirmText: '解散群聊', danger: true });
+          if (!ok) return;
+          const all = await TP.db.all('messages');
+          for (const m of all.filter(m => m.contactId === group.id)) await TP.db.remove('messages', m.id);
+          await TP.db.remove('groups', group.id);
+          TP.ui.toast('群聊已解散', { type: 'success' });
+          TP.router.go({ name: 'contacts', params: { tab: 'chats' } }, { replace: true });
+        }
+      };
+      root.querySelector('#groupMore').addEventListener('click', openMore);
+      root.querySelector('#groupTitle').addEventListener('click', openMore);
+    }
+  };
+
+  async function openCreateGroup(onDone) {
+    const contacts = await TP.db.all('contacts');
+    if (!contacts.length) { TP.ui.toast('还没有角色，请先添加角色', { type: 'error' }); return; }
+    const handle = TP.ui.sheet({
+      title: '创建群聊',
+      subtitle: '邀请已有角色加入。角色可能同意，也可能拒绝。',
+      body: `<div class="form-stack">
+        <label class="field"><span>群聊名称</span><input id="groupNameInput" maxlength="30" placeholder="例如：深夜字卡局"></label>
+        <div class="group-invite-list">${contacts.map(c => `<label class="group-invite-row"><span>${TP.ui.avatar(c, 38)}<strong>${esc(c.name)}</strong><small>${esc(c.relation || '角色')}</small></span><input type="checkbox" value="${escAttr(c.id)}"></label>`).join('')}</div>
+        <p class="form-hint">${TP.icon('users', 14)} 每位被邀请的角色会按自己的「拒绝加入群聊概率」决定是否加入。</p>
+      </div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="createGroupBtn">创建并邀请</button>`
+    });
+    handle.card.querySelector('#createGroupBtn').addEventListener('click', async () => {
+      const name = handle.card.querySelector('#groupNameInput').value.trim() || '新的群聊';
+      const ids = Array.from(handle.card.querySelectorAll('.group-invite-row input:checked')).map(i => i.value);
+      if (!ids.length) { TP.ui.toast('请至少邀请一位角色', { type: 'error' }); return; }
+      const accepted = [];
+      const rejected = [];
+      for (const id of ids) {
+        const contact = contacts.find(c => c.id === id);
+        if (!contact) continue;
+        const chance = clamp(contact.behavior?.rejectGroupChance ?? 5, 0, 10);
+        if (Math.random() * 100 < chance) rejected.push(contact.name);
+        else accepted.push(contact);
+      }
+      if (!accepted.length) {
+        TP.ui.toast(`没有人同意加入${rejected.length ? `：${rejected.join('、')}拒绝了` : ''}`, { type: 'error', duration: 3000 });
+        return;
+      }
+      const group = {
+        id: uid('group'), name, announcement: '',
+        memberIds: accepted.map(c => c.id),
+        avatar: TP.art.avatar(name, accepted.length % 8),
+        createdAt: Date.now(), updatedAt: Date.now()
+      };
+      await TP.db.put('groups', group);
+      handle.close();
+      TP.ui.toast(`${accepted.map(c => c.name).join('、')} 加入了群聊${rejected.length ? `；${rejected.join('、')} 拒绝了` : ''}`, { type: 'success', duration: 3000 });
+      if (onDone) onDone();
+      TP.router.go({ name: 'groupChat', params: { id: group.id } });
+    });
+  }
+
+  TP.groups = { openCreateGroup };
+})();
