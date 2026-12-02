@@ -1349,7 +1349,24 @@
   async function importBackup(presetParsed = null) {
     let parsed = presetParsed;
     if (!parsed) {
-      const files = await TP.files.pickFiles({ accept: '.json' });
+      if (typeof window.showOpenFilePicker === 'function') {
+        try {
+          const [handle] = await window.showOpenFilePicker({
+            types: [{ description: 'Tart 备份', accept: { 'application/json': ['.json'] } }],
+            multiple: false
+          });
+          if (!handle) return;
+          const file = await handle.getFile();
+          const text = await file.text();
+          try { parsed = JSON.parse(text); }
+          catch (_) { TP.ui.toast(`无法解析 ${file.name}（${(file.size / 1024 / 1024).toFixed(1)} MB）`, { type: 'error', duration: 5000 }); return; }
+          await importBackup(parsed);
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      const files = await TP.files.pickFiles({ accept: '.json,application/json' });
       if (!files[0]) return;
       if (!/\.json$/i.test(files[0].name || '') && files[0].type !== 'application/json') {
         TP.ui.toast('备份文件仅支持 .json 格式', { type: 'error' });
@@ -1374,7 +1391,8 @@
       }
     }
     if (!parsed || parsed.app !== 'TartPhone' || !parsed.data) {
-      TP.ui.toast('这不是 Tart 的备份文件', { type: 'error' });
+      const raw = parsed && typeof parsed === 'object' ? String(parsed.app || '') + '|' + (Array.isArray(parsed.data) ? 'array' : typeof parsed.data) : typeof parsed;
+      TP.ui.toast(`这不是 Tart 的备份文件（${raw}）。请确认选择的是 tart-phone-backup 开头的 .json 文件`, { type: 'error', duration: 6000 });
       return;
     }
     if (parsed.data.backupMode) {
