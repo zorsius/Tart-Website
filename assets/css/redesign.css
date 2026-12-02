@@ -1014,3 +1014,9 @@
 .call-mini-copy small { font-size: 7.5px; color: var(--text-2); }
 .call-mini-end { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: #ec5b60; flex: none; }
 .call-mini { touch-action: none; }
+/* group call */
+.group-call-people { gap: 14px; }
+.group-call-avatars { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; max-width: 320px; }
+.group-call-avatars > span { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.group-call-avatars .avatar { border-radius: 50%; border: 2px solid rgba(255,255,255,0.35); }
+.group-call-avatars small { font-size: 8px; color: rgba(255,255,255,0.7); max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
