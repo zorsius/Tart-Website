@@ -1149,31 +1149,46 @@
       if (size > 0) rows.push({ name, label: labels[name] || name, size, count });
     }
     rows.sort((a, b) => b.size - a.size);
-    el.innerHTML = rows.map(r => `<span class="backup-size-row"><span>${r.label} · ${r.count} 项</span><strong>${TP.util.bytes(r.size)}</strong></span>`).join('');
+    const noPhotos = document.querySelector('#backupNoPhotos')?.checked;
+    const textOnly = document.querySelector('#backupTextOnly')?.checked;
+    const visible = rows.filter(r => !(noPhotos && r.name === 'photos') && r.name !== 'music');
+    const total = visible.reduce((sum, r) => sum + (textOnly && r.name !== 'photos' ? Math.min(r.size, r.count * 200) : r.size), 0);
+    el.innerHTML = `<span class="backup-size-row total"><span>预计备份大小</span><strong>${TP.util.bytes(total)}</strong></span>` +
+      visible.map(r => `<span class="backup-size-row"><span>${r.label} · ${r.count} 项</span><strong>${TP.util.bytes(r.size)}</strong></span>`).join('');
+  }
+
+  function isImageSource(value) {
+    return typeof value === 'string' && (value.startsWith('data:image') || value.startsWith('data:audio') || value.startsWith('data:video') || value.startsWith('blob:'));
+  }
+
+  function stripDeepImages(value, depth = 0) {
+    if (depth > 8 || value == null) return value;
+    if (typeof value === 'string') return isImageSource(value) ? '' : value;
+    if (Array.isArray(value)) return value.map(item => stripDeepImages(item, depth + 1));
+    if (typeof value === 'object') {
+      const out = {};
+      for (const [key, val] of Object.entries(value)) {
+        if (isImageSource(val)) continue;
+        out[key] = stripDeepImages(val, depth + 1);
+      }
+      return out;
+    }
+    return value;
   }
 
   function stripBackupImages(data) {
-    const stripRow = (row) => {
-      if (!row || typeof row !== 'object') return row;
-      const copy = { ...row };
-      for (const key of ['dataUrl', 'imageUrl', 'avatar', 'stickerUrl', 'cover', 'background', 'forumCard', 'momentsCard', 'wallpaper', 'lockBackground', 'dataBase64']) {
-        if (copy[key]) delete copy[key];
-      }
-      if (Array.isArray(copy.images)) copy.images = [];
-      if (Array.isArray(copy.comments)) copy.comments = copy.comments.map(c => ({ ...c, imageUrl: undefined, images: [] }));
-      if (copy.type === 'image' && !copy.imageUrl) { copy.text = copy.text || '[图片已省略]'; }
-      if (copy.type === 'sticker') { copy.stickerUrl = undefined; }
-      return copy;
-    };
-    for (const key of ['contacts', 'messages', 'cards', 'moments', 'weibo', 'letters', 'netizens', 'groups', 'cardGroups', 'stickers', 'photos']) {
-      if (Array.isArray(data[key])) data[key] = data[key].map(stripRow);
+    for (const key of Object.keys(data)) {
+      if (!Array.isArray(data[key])) continue;
+      if (key === 'photos') continue;
+      data[key] = data[key].map(row => {
+        if (!row || typeof row !== 'object') return row;
+        const cleaned = stripDeepImages(row);
+        if (cleaned.type === 'image' && !cleaned.imageUrl) cleaned.text = cleaned.text || '[图片已省略]';
+        if (cleaned.type === 'sticker') cleaned.stickerEmoji = cleaned.stickerEmoji || '🫧';
+        return cleaned;
+      });
     }
-    if (data.settings) {
-      const s = { ...data.settings };
-      for (const k of ['wallpaper', 'lockWallpaper', 'background', 'lockScreenBg']) if (s[k]) delete s[k];
-      if (s.user) s.user = { ...s.user, avatar: null };
-      data.settings = s;
-    }
+    if (data.settings) data.settings = stripDeepImages(data.settings);
     if (data.momentsCover) data.momentsCover = null;
   }
 
