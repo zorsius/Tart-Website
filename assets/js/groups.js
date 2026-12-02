@@ -41,7 +41,7 @@
   function messageHTML(message, group, members) {
     const mine = message.sender === 'user';
     const member = mine ? TP.settings.user : memberOf(group, members, message.roleId);
-    const author = mine ? (TP.settings.user.name || '我') : (message.roleName || member.name);
+    const author = mine ? (TP.settings.user.name || '我') : (member.userRemark || message.roleName || member.name);
     if (message.sender === 'system') {
       return `<div class="group-system-event" data-mid="${escAttr(message.id)}">${esc(message.text || '')}</div>`;
     }
@@ -134,6 +134,8 @@
   async function groupReplies(group, members, userText, onMessage) {
     if (!members.length) return;
     const cards = await TP.db.all('cards');
+    const history = (await TP.db.getAllBy('messages', 'contactId', group.id))
+      .filter(m => ['user', 'role'].includes(m.sender) && m.type === 'text' && m.text);
     let sent = 0;
     let missing = false;
     for (const member of members) {
@@ -141,7 +143,7 @@
       // 已读不回：与单聊同一开关、同一概率。
       if (b.readNoReply && Math.random() * 100 < clamp(b.readNoReplyChance ?? 2, 1, 5)) {
         const notice = await putGroupMessage(group, {
-          sender: 'system', type: 'event', text: `【${member.name}已读不回】`, read: true
+          sender: 'system', type: 'event', text: `【${member.userRemark || member.name}已读不回】`, read: true
         });
         if (onMessage) onMessage(notice);
         continue;
@@ -160,6 +162,18 @@
         payload = TP.cardlib.messagePayload(card);
       }
       if (!payload) { missing = true; continue; }
+      // 群聊引用：随机引用用户或另一位群成员最近说过的话。
+      if (payload.type === 'text' && history.length && Math.random() * 100 < clamp(b.quoteChance ?? 30, 10, 100)) {
+        const candidates = history.filter(m => m.sender === 'user' || (m.sender === 'role' && m.roleId !== member.id));
+        if (candidates.length) {
+          const quoted = candidates[Math.floor(Math.random() * candidates.length)];
+          payload.quote = {
+            sender: quoted.sender,
+            text: quoted.text,
+            name: quoted.sender === 'user' ? (TP.settings.user.name || '你') : (quoted.roleName || '群成员')
+          };
+        }
+      }
       await new Promise(r => setTimeout(r, 500 + Math.random() * 1000));
       const message = await putGroupMessage(group, {
         sender: 'role', roleId: member.id, roleName: member.name,
@@ -218,7 +232,7 @@
           await new Promise(r => setTimeout(r, 500 + Math.random() * 700));
           const notice = await putGroupMessage(group, {
             sender: 'system', type: 'event',
-            text: `【拾取】${member.name}拾取了你刚才说过的一句话。`,
+            text: `【拾取】${member.userRemark || member.name}拾取了你刚才说过的一句话。`,
             meta: { pickedNotice: true, originalMessageId: stolen.id }, read: true
           });
           if (onMessage) onMessage(notice);
@@ -478,6 +492,7 @@
           <div class="chat-panel plus-panel" id="groupPlusPanel" hidden>
             <div class="plus-grid">
               <button data-group-plus="photo"><span class="plus-icon">${TP.icon('photo', 23)}</span>相册照片</button>
+              <button data-group-plus="nudge"><span class="plus-icon">${TP.icon('message', 23)}</span>让群角色发一条</button>
               <button data-group-plus="pat"><span class="plus-icon">${TP.icon('hand', 23)}</span>拍一拍</button>
               <button data-group-plus="survey"><span class="plus-icon">${TP.icon('survey', 23)}</span>问卷调查</button>
               <button data-group-plus="background"><span class="plus-icon">${TP.icon('image', 23)}</span>聊天背景</button>
@@ -719,6 +734,23 @@
             await sendPayload({ type: 'image', imageUrl });
           } catch (_) { TP.ui.toast('照片读取失败', { type: 'error' }); }
         }
+        if (action === 'nudge') {
+          const cards = await TP.db.all('cards');
+          const available = members.filter(member => TP.cardlib.replyCards(cards, member.id, ['text', 'note', 'sticker', 'emoji', 'pat']).length);
+          if (!available.length) { TP.ui.toast('群角色还没有可发送的字卡', { type: 'error' }); return; }
+          const member = available[Math.floor(Math.random() * available.length)];
+          const pool = TP.cardlib.replyCards(cards, member.id, ['text', 'note', 'sticker', 'emoji', 'pat']);
+          const card = pool[Math.floor(Math.random() * pool.length)];
+          showTyping(root, true);
+          await new Promise(r => setTimeout(r, 450 + Math.random() * 700));
+          showTyping(root, false);
+          const message = await putGroupMessage(group, {
+            sender: 'role', roleId: member.id, roleName: member.name,
+            roleAvatar: member.avatar || null, ...TP.cardlib.messagePayload(card), read: false
+          });
+          appendMessage(root, message, group, members);
+          scheduleGroupRecall(group, message, member);
+        }
         if (action === 'pat') {
           const cards = await TP.db.all('cards');
           const pats = TP.cardlib.cardsIn(cards, { scope: 'user', kind: 'pat' });
@@ -750,7 +782,7 @@
           await TP.ui.sheet({
             title: group.name,
             subtitle: `${members.length} 位角色`,
-            body: `<div class="group-member-list">${members.map(m => `<div class="group-member-row">${TP.ui.avatar(m, 38)}<span><strong>${esc(m.name)}</strong><small>${esc(m.relation || '角色')}</small></span></div>`).join('') || '<p class="comment-empty">这个群还没有成员。</p>'}</div>`
+            body: `<div class="group-member-list">${members.map(m => `<div class="group-member-row">${TP.ui.avatar(m, 38)}<span><strong>${esc(m.userRemark || m.name)}</strong><small>${esc(m.relation || '角色')}</small></span></div>`).join('') || '<p class="comment-empty">这个群还没有成员。</p>'}</div>`
           });
         }
         if (value === 'delete') {

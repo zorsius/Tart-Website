@@ -106,10 +106,16 @@
   }
 
   async function maybeProactiveLetters() {
-    const contacts = await TP.db.all('contacts');
+    const [contacts, allLetters] = await Promise.all([TP.db.all('contacts'), TP.db.all('letters')]);
     const now = Date.now();
+    const startOfDay = new Date(now);
+    startOfDay.setHours(0, 0, 0, 0);
+    // 角色主动寄信每天最多 3 封；回信不受此限制。
+    const todayProactive = allLetters.filter(l => l.direction === 'in' && l.proactive && Number(l.createdAt) >= startOfDay.getTime()).length;
+    if (todayProactive >= 3) return 0;
     let sent = 0;
     for (const contact of contacts) {
+      if (sent >= 3 - todayProactive) break;
       if (now - Number(contact.lastLetterCheckAt || contact.lastProactiveLetterAt || 0) < 24 * 60 * 60 * 1000) continue;
       contact.lastLetterCheckAt = now;
       const chance = Math.min(35, Math.max(5, Number(contact.behavior?.letterChance ?? 15)));

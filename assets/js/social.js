@@ -9,18 +9,29 @@
       id: 'user',
       type: 'user',
       name: rawName || '未命名用户',
+      forumName: (TP.settings.forumNickname || '').trim() || rawName || '未命名用户',
       avatar: TP.settings.user.avatar || null,
       placeholder: !rawName && !TP.settings.user.avatar,
-      bio: TP.settings.user.bio || '还没有写下签名。'
+      bio: TP.settings.user.bio || '还没有写下签名。',
+      forumBio: (TP.settings.forumSignature || '').trim() || TP.settings.user.bio || '还没有写下签名。'
     };
+  }
+
+  function momentName(person) {
+    if (!person) return '已离开的人';
+    return person.type === 'contact' ? (person.userRemark || person.name) : person.name;
+  }
+
+  function forumName(person) {
+    return person?.forumName || person?.name || '未命名用户';
   }
 
   function findPersonById(id, contacts, netizens) {
     if (id === 'user') return currentUser();
     const netizen = (netizens || []).find(n => n.id === id);
-    if (netizen) return { ...netizen, type: 'netizen' };
+    if (netizen) return { ...netizen, type: 'netizen', forumName: netizen.name, forumBio: netizen.bio || '' };
     const contact = (contacts || []).find(c => c.id === id);
-    if (contact) return { ...contact, type: 'contact' };
+    if (contact) return { ...contact, type: 'contact', forumName: contact.forumNickname || contact.name, forumBio: contact.forumSignature || '' };
     return { id, type: 'unknown', name: '已离开的人', avatar: null };
   }
 
@@ -86,12 +97,12 @@
       const postHTML = (post) => {
         const person = findPersonById(post.authorId, contacts, []);
         const liked = (post.likes || []).includes('user');
-        const likeNames = (post.likes || []).map(id => findPersonById(id, contacts, []).name).filter(Boolean);
+        const likeNames = (post.likes || []).map(id => momentName(findPersonById(id, contacts, []))).filter(Boolean);
         return `<article class="moment-card" data-moment-id="${escAttr(post.id)}">
           <div class="moment-main">
             ${TP.ui.avatar(person, 42, 'moment-avatar')}
             <div class="moment-content">
-              <div class="moment-author"><strong>${esc(person.name)}</strong>${post.authorId === 'user' ? '<span class="me-chip">我</span>' : ''}</div>
+              <div class="moment-author"><strong>${esc(momentName(person))}</strong>${post.authorId === 'user' ? '<span class="me-chip">我</span>' : ''}</div>
               ${post.text ? `<p class="moment-text">${esc(post.text)}</p>` : ''}
               ${post.images?.length ? `<div class="moment-images count-${Math.min(post.images.length, 9)}">${post.images.map((src, i) => `<button data-view-image="${escAttr(src)}" class="moment-image-btn"><img src="${escAttr(src)}" alt="朋友圈图片 ${i + 1}" loading="lazy"></button>`).join('')}</div>` : ''}
               ${post.meta?.card && post.meta.card.kind !== 'sticker' ? `<div class="moment-card-quote">${TP.icon('cards', 13)} <span>${esc(post.meta.card.front || '')}</span></div>` : ''}
@@ -103,7 +114,7 @@
               ${likeNames.length ? `<div class="moment-likes">${TP.icon('heart-fill', 13)}<span>${esc(likeNames.join('、'))}</span></div>` : ''}
               ${(post.comments || []).length ? `<div class="moment-comments">${post.comments.map(c => {
                 const cp = findPersonById(c.authorId, contacts, []);
-                return `<div class="moment-comment"><strong>${esc(cp.name)}</strong>${c.authorId === 'user' ? '<span class="me-chip">我</span>' : ''}：${esc(c.text)}</div>`;
+                return `<div class="moment-comment"><strong>${esc(momentName(cp))}</strong>${c.replyTo ? `<em class="comment-reply-to"> 回复 ${esc(c.replyTo.name)}</em>` : ''}${c.authorId === 'user' ? '<span class="me-chip">我</span>' : ''}：${esc(c.text)}</div>`;
               }).join('')}</div>` : ''}
             </div>
           </div>
@@ -119,7 +130,7 @@
             </div>
             <span class="moments-cover-hint">${TP.icon('camera', 14)} 双击更换封面</span>
           </div>
-          ${filterPerson ? `<div class="moments-filter"><span>${TP.ui.avatar(filterPerson, 22)} 只看 ${esc(filterPerson.name)} 的朋友圈</span><button id="clearMomentFilter">查看全部</button></div>` : ''}
+          ${filterPerson ? `<div class="moments-filter"><span>${TP.ui.avatar(filterPerson, 22)} 只看 ${esc(momentName(filterPerson))} 的朋友圈</span><button id="clearMomentFilter">查看全部</button></div>` : ''}
           <div class="moments-role-row">
             <span>${TP.icon('sparkles', 13)} 只有你和角色能发布；角色会按设置自动随机从字卡库发布。</span>
             <span class="moments-role-actions"><button id="momentsSettings">${TP.icon('sliders', 13)} 朋友圈设置</button></span>
@@ -277,9 +288,37 @@
         });
         count++;
       }
+      await generateRoleComments(contacts);
       return { count, reason: count ? '' : '这次角色都没有发朋友圈，再试一次吧' };
     }
   };
+
+  async function generateRoleComments(contacts) {
+    const [moments, cards] = await Promise.all([TP.db.all('moments'), TP.db.all('cards')]);
+    const recent = moments.sort((a, b) => b.createdAt - a.createdAt).slice(0, 12);
+    for (const moment of recent) {
+      if (moment.authorType !== 'contact') continue;
+      const author = contacts.find(c => c.id === moment.authorId);
+      if (!author) continue;
+      const friends = (author.roleFriends || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
+      for (const friend of friends) {
+        if (Math.random() * 100 >= 30) continue;
+        if ((moment.comments || []).some(c => c.authorId === friend.id)) continue;
+        const card = TP.cardlib.pickFrom(cards, friend.id, ['text', 'note']);
+        if (!card) continue;
+        moment.comments = moment.comments || [];
+        moment.comments.push({ id: uid('mc'), authorId: friend.id, text: TP.cardlib.replyTextOf(card), createdAt: Date.now() });
+        await TP.db.put('moments', moment);
+        if (Math.random() * 100 < 40) {
+          const replyCard = TP.cardlib.pickFrom(cards, author.id, ['text', 'note']);
+          if (replyCard) {
+            moment.comments.push({ id: uid('mc'), authorId: author.id, text: TP.cardlib.replyTextOf(replyCard), createdAt: Date.now() + 1 });
+            await TP.db.put('moments', moment);
+          }
+        }
+      }
+    }
+  }
   TP.momentsTab = momentsTab;
 
   function openMomentComposer(contacts, onSaved) {
@@ -337,16 +376,26 @@
         body: `<div class="moment-comment-sheet">
           <div class="comment-thread">${comments.length ? comments.map(c => {
             const person = findPersonById(c.authorId, contacts, []);
-            return `<div class="comment-line">${TP.ui.avatar(person, 28)}<div><strong>${esc(person.name)}</strong><p>${esc(c.text)}</p><small>${esc(relativeTime(c.createdAt))}</small></div></div>`;
+            return `<div class="comment-line">${TP.ui.avatar(person, 28)}<div><strong>${esc(momentName(person))}</strong>${c.replyTo ? `<em class="comment-reply-to"> 回复 ${esc(c.replyTo.name)}</em>` : ''}<p>${esc(c.text)}</p><small>${esc(relativeTime(c.createdAt))}</small><button class="comment-reply-btn" data-reply-moment="${escAttr(c.id)}">回复</button></div></div>`;
           }).join('') : '<p class="comment-empty">还没有评论，做第一个说话的人吧。</p>'}</div>
           <div class="comment-input-row"><input id="momentCommentInput" maxlength="200" placeholder="说点什么……"><button class="btn btn-primary btn-sm" id="sendMomentComment">发送</button></div>
         </div>`
       });
+      let momentReplyTo = null;
+      handle.card.querySelectorAll('[data-reply-moment]').forEach(btn => btn.addEventListener('click', () => {
+        const comment = comments.find(c => c.id === btn.dataset.replyMoment);
+        if (!comment) return;
+        const person = findPersonById(comment.authorId, contacts, []);
+        momentReplyTo = { name: momentName(person), id: comment.id };
+        const input = handle.card.querySelector('#momentCommentInput');
+        input.placeholder = `回复 ${momentReplyTo.name}…`;
+        input.focus();
+      }));
       handle.card.querySelector('#sendMomentComment').addEventListener('click', async () => {
         const text = handle.card.querySelector('#momentCommentInput').value.trim();
         if (!text) return;
         moment.comments = moment.comments || [];
-        moment.comments.push({ id: uid('mc'), authorId: 'user', text, createdAt: Date.now() });
+        moment.comments.push({ id: uid('mc'), authorId: 'user', text, replyTo: momentReplyTo, createdAt: Date.now() });
         await TP.db.put('moments', moment);
         handle.close();
         TP.ui.toast('评论已发送', { type: 'success' });
@@ -360,7 +409,7 @@
      ============================================================ */
   function twitterHandle(person) {
     if (person.type === 'user' || person.id === 'user') return '@you';
-    const raw = String(person.name || 'tart').replace(/\s+/g, '').slice(0, 20);
+    const raw = String(person.forumName || person.name || 'tart').replace(/\s+/g, '').slice(0, 20);
     return `@${raw || 'tart'}`;
   }
 
@@ -421,13 +470,14 @@
       <div class="tw-post-main">
         <header class="tw-post-head">
           <div class="tw-name-line">
-            <button class="tw-author-name" ${forumPersonAttrs(person)}>${esc(person.name)}${twitterVerified(person)}</button>
+            <button class="tw-author-name" ${forumPersonAttrs(person)}>${esc(forumName(person))}${twitterVerified(person)}</button>
             <span class="tw-handle">${esc(handle)} · ${esc(relativeTime(post.createdAt))}</span>
             ${!following && person.type !== 'user' ? `<button class="tw-follow-inline" data-follow-person="${escAttr(person.id)}">关注</button>` : ''}
           </div>
           <button class="tw-more" data-forum-menu="${escAttr(post.id)}" aria-label="更多">${TP.icon('ellipsis', 17)}</button>
         </header>
         <div class="tw-body">
+          ${post.repostOf ? `<div class="tw-repost-note">${TP.icon('repeat', 12)} 转发自 @${esc(post.repostName || 'Tart论坛')}</div>` : ''}
           ${post.text ? `<p class="tw-text">${esc(post.text)}</p>` : ''}
           ${card ? `<div class="tw-card-quote"><span>${esc(TP.cardlib.kindLabel(card.kind || 'text'))}</span><strong>${esc(card.front || '')}</strong>${card.back ? `<p>${esc(card.back)}</p>` : ''}</div>` : ''}
           ${post.images?.length ? `<div class="tw-images count-${Math.min(post.images.length, 4)}">${post.images.map((src, i) => `<button data-forum-image="${escAttr(src)}"><img src="${escAttr(src)}" alt="论坛图片 ${i + 1}" loading="lazy"></button>`).join('')}</div>` : ''}
@@ -506,6 +556,14 @@
         post.repostedBy.push('user');
         post.reposts = (post.reposts || 0) + 1;
         await TP.db.put('weibo', post);
+        const source = resolvePostAuthor(post, contacts, netizens);
+        await TP.db.put('weibo', {
+          id: uid('wb'), authorType: 'user', authorId: 'user',
+          text: post.text || '', images: Array.isArray(post.images) ? post.images.slice() : [],
+          repostOf: post.id, repostName: forumName(source), repostHandle: twitterHandle(source),
+          createdAt: Date.now(), reposts: 0, commentCount: 0, comments: [],
+          likes: 0, likedBy: [], bookmarkedBy: [], repostedBy: [], liked: false
+        });
         TP.ui.toast('已转发到论坛', { type: 'success' });
         TP.router.refresh();
       });
@@ -528,9 +586,10 @@
         const post = await TP.db.get('weibo', btn.dataset.forumMenu);
         if (!post) return;
         const person = resolvePostAuthor(post, contacts, netizens);
-        const actions = [{ label: '复制动态', icon: 'copy', value: 'copy' }];
+        const actions = [{ label: '查看动态详情', icon: 'search', value: 'detail' }, { label: '复制动态', icon: 'copy', value: 'copy' }];
         if (person.type === 'user') actions.push({ label: '删除动态', icon: 'trash', value: 'delete', danger: true });
         const value = await TP.ui.actionSheet({ title: person.name, options: actions });
+        if (value === 'detail') openForumComments(post.id, contacts, netizens);
         if (value === 'copy') { await TP.files.copyText(post.text || ''); TP.ui.toast('已复制', { type: 'success' }); }
         if (value === 'delete') {
           const ok = await TP.ui.dialog({ title: '删除这条动态？', message: '删除后不可恢复。', confirmText: '删除', danger: true });
@@ -566,7 +625,7 @@
         </header>
         <div class="tw-layout">
           <aside class="tw-sidebar">
-            <button class="tw-side-user" id="forumSideUser">${TP.ui.avatar(user, 40)}<span><strong>${esc(user.name)}</strong><small>${esc(twitterHandle(user))}</small></span></button>
+            <button class="tw-side-user" id="forumSideUser">${TP.ui.avatar(user, 40)}<span><strong>${esc(user.forumName)}</strong><small>${esc(twitterHandle(user))}</small></span></button>
             <nav class="tw-side-nav">
               <button class="active" data-tw-nav="discover">${TP.icon('home', 19)} 首页</button>
               <button data-tw-nav="discover">${TP.icon('search', 19)} 发现</button>
@@ -652,6 +711,7 @@
             { label: '发布动态', icon: 'pen', value: 'compose' },
             { label: '论坛设置', icon: 'gear', value: 'settings', sub: '网友发言概率 10%–20%' },
             { label: '论坛角色', icon: 'user', value: 'roles', sub: '论坛行为设置' },
+            { label: '让网友发一条', icon: 'sparkles', value: 'netizen-post', sub: '手动指定一位网友发动态' },
             { label: '添加网友', icon: 'plus', value: 'add-netizen' },
             { label: '管理网友', icon: 'users', value: 'manage-netizens' }
           ]
@@ -660,6 +720,7 @@
         if (value === 'settings') openForumSettings(() => TP.router.refresh());
         if (value === 'roles') openForumRoleList(contacts, () => TP.router.refresh());
         if (value === 'add-netizen') openNetizenEditor(null, () => TP.router.refresh());
+        if (value === 'netizen-post') openNetizenPostPicker(netizens, () => TP.router.refresh());
         if (value === 'manage-netizens') openNetizenManager(() => TP.router.refresh());
       });
     }
@@ -716,21 +777,32 @@
       if (!post) return;
       const comments = post.comments || [];
       const handle = TP.ui.sheet({
-        title: '评论',
+        title: '动态详情',
         body: `<div class="moment-comment-sheet">
-          <div class="weibo-post-mini">${esc((post.text || '').slice(0, 100))}${(post.text || '').length > 100 ? '…' : ''}</div>
+          <div class="weibo-post-mini">${esc(post.text || '')}${post.images?.length ? `<div class="tw-images count-${Math.min(post.images.length, 4)}">${post.images.map((src, i) => `<button data-forum-image="${escAttr(src)}"><img src="${escAttr(src)}" alt="论坛图片 ${i + 1}" loading="lazy"></button>`).join('')}</div>` : ''}</div>
           <div class="comment-thread">${comments.length ? comments.map(c => {
             const person = findPersonById(c.authorId, contacts, netizens);
-            return `<div class="comment-line">${TP.ui.avatar(person, 28)}<div><strong>${esc(person.name)}</strong><p>${esc(c.text)}</p><small>${esc(relativeTime(c.createdAt))}</small></div></div>`;
+            return `<div class="comment-line">${TP.ui.avatar(person, 28)}<div><strong>${esc(forumName(person))}</strong>${c.replyTo ? `<em class="comment-reply-to"> 回复 ${esc(c.replyTo.name)}</em>` : ''}<p>${esc(c.text)}</p><small>${esc(relativeTime(c.createdAt))}</small><button class="comment-reply-btn" data-reply-forum="${escAttr(c.id)}">回复</button></div></div>`;
           }).join('') : '<p class="comment-empty">还没有评论，来抢沙发吧。</p>'}</div>
           <div class="comment-input-row"><input id="forumCommentInput" maxlength="200" placeholder="说点什么……"><button class="btn btn-primary btn-sm" id="sendForumComment">发送</button></div>
         </div>`
       });
+      handle.card.querySelectorAll('[data-forum-image]').forEach(btn => btn.addEventListener('click', () => showImage(btn.dataset.forumImage)));
+      let forumReplyTo = null;
+      handle.card.querySelectorAll('[data-reply-forum]').forEach(btn => btn.addEventListener('click', () => {
+        const comment = comments.find(c => c.id === btn.dataset.replyForum);
+        if (!comment) return;
+        const person = findPersonById(comment.authorId, contacts, netizens);
+        forumReplyTo = { name: forumName(person), id: comment.id };
+        const input = handle.card.querySelector('#forumCommentInput');
+        input.placeholder = `回复 ${forumReplyTo.name}…`;
+        input.focus();
+      }));
       handle.card.querySelector('#sendForumComment').addEventListener('click', async () => {
         const text = handle.card.querySelector('#forumCommentInput').value.trim();
         if (!text) return;
         post.comments = post.comments || [];
-        post.comments.push({ id: uid('wc'), authorId: 'user', text, createdAt: Date.now() });
+        post.comments.push({ id: uid('wc'), authorId: 'user', text, replyTo: forumReplyTo, createdAt: Date.now() });
         post.commentCount = post.comments.length;
         await TP.db.put('weibo', post);
         handle.close();
@@ -754,6 +826,12 @@
           <input type="range" id="forumNetizenChance" min="10" max="20" step="1" value="${current}" aria-label="网友发言概率">
           <div class="forum-probability-scale"><span>10%</span><span>15%</span><span>20%</span></div>
         </div>
+        ${[
+          ['forumNetizenLikeChance', '网友点赞概率', TP.settings.forumNetizenLikeChance ?? 30],
+          ['forumNetizenCommentChance', '网友评论概率', TP.settings.forumNetizenCommentChance ?? 30],
+          ['forumNetizenRepostChance', '网友转发概率', TP.settings.forumNetizenRepostChance ?? 30],
+          ['forumNetizenBookmarkChance', '网友收藏概率', TP.settings.forumNetizenBookmarkChance ?? 30]
+        ].map(([key, label, value]) => `<label class="tw-range-row"><span>${label}</span><input type="range" id="${key}" min="5" max="50" step="1" value="${clamp(Number(value), 5, 50)}"><b>${clamp(Number(value), 5, 50)}%</b></label>`).join('')}
         <label class="field"><span>最短发布间隔</span><div class="behavior-range"><div class="behavior-range-top"><span><strong>后台 tick 最短间隔</strong><small>30–60 分钟</small></span><output id="forumMinOut">${intervalMin} 分钟</output></div><input type="range" id="forumMinInput" min="30" max="60" step="1" value="${intervalMin}" style="--progress:${((intervalMin - 30) / 30) * 100}%"></div></label>
         <label class="field"><span>最长发布间隔</span><div class="behavior-range"><div class="behavior-range-top"><span><strong>后台 tick 最长间隔</strong><small>60–1440 分钟</small></span><output id="forumMaxOut">${intervalMax} 分钟</output></div><input type="range" id="forumMaxInput" min="60" max="1440" step="1" value="${intervalMax}" style="--progress:${((intervalMax - 60) / 1380) * 100}%"></div></label>
         <p class="form-hint">${TP.icon('sparkles', 14)} 网友互动概率固定为 30%；角色发言概率在各自论坛主页调整。关闭网页后不会真的后台运行，下次进入网站时会补发一次。</p>
@@ -763,6 +841,15 @@
     const range = handle.card.querySelector('#forumNetizenChance');
     const output = handle.card.querySelector('#forumNetizenChanceValue');
     range.addEventListener('input', () => { output.textContent = `${range.value}%`; });
+    const interactionKeys = ['forumNetizenLikeChance', 'forumNetizenCommentChance', 'forumNetizenRepostChance', 'forumNetizenBookmarkChance'];
+    interactionKeys.forEach(key => {
+      const el = handle.card.querySelector(`#${key}`);
+      if (!el) return;
+      const label = el.parentElement.querySelector('b');
+      const sync = () => { label.textContent = `${el.value}%`; };
+      el.addEventListener('input', sync);
+      sync();
+    });
     const minInput = handle.card.querySelector('#forumMinInput');
     const maxInput = handle.card.querySelector('#forumMaxInput');
     const bindRange = (el, out, unit, min, span) => {
@@ -778,12 +865,47 @@
       const max = Math.max(min, clamp(Number(maxInput.value), 60, 1440));
       await TP.theme.updateSettings({
         forumNetizenChance: Number(range.value),
+        forumNetizenLikeChance: Number(handle.card.querySelector('#forumNetizenLikeChance').value),
+        forumNetizenCommentChance: Number(handle.card.querySelector('#forumNetizenCommentChance').value),
+        forumNetizenRepostChance: Number(handle.card.querySelector('#forumNetizenRepostChance').value),
+        forumNetizenBookmarkChance: Number(handle.card.querySelector('#forumNetizenBookmarkChance').value),
         forumIntervalMin: min,
         forumIntervalMax: max
       });
       if (TP.backgroundTicks) await TP.backgroundTicks.reset('forum');
       handle.close();
       TP.ui.toast('论坛设置已保存', { type: 'success' });
+      if (onDone) onDone();
+    });
+  }
+
+  function openNetizenPostPicker(netizens, onDone) {
+    if (!netizens.length) { TP.ui.toast('还没有网友，先添加一位', { type: 'error' }); return; }
+    TP.ui.actionSheet({
+      title: '让哪位网友发一条',
+      options: netizens.map(netizen => ({ label: netizen.name, icon: 'user', value: netizen.id }))
+    }).then(async (id) => {
+      if (!id) return;
+      const netizen = netizens.find(n => n.id === id);
+      if (!netizen) return;
+      if (!TP.ai || !TP.ai.isConfigured()) {
+        TP.ui.toast('请先在「设置 → AI 设置」中配置 AI', { type: 'error' });
+        return;
+      }
+      let world = '';
+      try { world = await TP.worldbook.buildContext(); } catch (_) {}
+      const posts = (await TP.db.all('weibo')).sort((a, b) => b.createdAt - a.createdAt).slice(0, 6);
+      const recent = posts.map(p => p.text).filter(Boolean).join('\n').slice(0, 1400);
+      let text = null;
+      try { text = await TP.ai.forumPost(netizen, { world, recent }); } catch (err) { console.warn(err); }
+      if (!text) { TP.ui.toast('网友这次没有发出内容，请检查 AI 设置', { type: 'error' }); return; }
+      await TP.db.put('weibo', {
+        id: uid('wb'), authorType: 'netizen', authorId: netizen.id, text, images: [],
+        meta: { source: 'manual-netizen' }, createdAt: Date.now(),
+        reposts: 0, commentCount: 0, comments: [], likes: 0,
+        likedBy: [], bookmarkedBy: [], repostedBy: [], liked: false
+      });
+      TP.ui.toast(`${netizen.name} 发了一条动态`, { type: 'success' });
       if (onDone) onDone();
     });
   }
@@ -970,25 +1092,25 @@
         }
       }
       // like
-      const likeChance = isNet ? 30 : actionChance(actorData, 'forumLikeChance', false);
+      const likeChance = isNet ? clamp(Number(TP.settings.forumNetizenLikeChance ?? 30), 5, 50) : actionChance(actorData, 'forumLikeChance', false);
       if (Math.random() * 100 < likeChance) {
         target.likedBy = Array.isArray(target.likedBy) ? target.likedBy : [];
         if (!target.likedBy.includes(actor.id)) { target.likedBy.push(actor.id); target.likes = (target.likes || 0) + 1; postChanged = true; count++; }
       }
       // bookmark
-      const bookmarkChance = isNet ? 30 : actionChance(actorData, 'forumBookmarkChance', false);
+      const bookmarkChance = isNet ? clamp(Number(TP.settings.forumNetizenBookmarkChance ?? 30), 5, 50) : actionChance(actorData, 'forumBookmarkChance', false);
       if (Math.random() * 100 < bookmarkChance) {
         target.bookmarkedBy = Array.isArray(target.bookmarkedBy) ? target.bookmarkedBy : [];
         if (!target.bookmarkedBy.includes(actor.id)) { target.bookmarkedBy.push(actor.id); postChanged = true; count++; }
       }
       // repost
-      const repostChance = isNet ? 30 : actionChance(actorData, 'forumRepostChance', false);
+      const repostChance = isNet ? clamp(Number(TP.settings.forumNetizenRepostChance ?? 30), 5, 50) : actionChance(actorData, 'forumRepostChance', false);
       if (Math.random() * 100 < repostChance) {
         target.repostedBy = Array.isArray(target.repostedBy) ? target.repostedBy : [];
         if (!target.repostedBy.includes(actor.id)) { target.repostedBy.push(actor.id); target.reposts = (target.reposts || 0) + 1; postChanged = true; count++; }
       }
       // comment
-      const commentChance = isNet ? 30 : actionChance(actorData, 'forumCommentChance', false);
+      const commentChance = isNet ? clamp(Number(TP.settings.forumNetizenCommentChance ?? 30), 5, 50) : actionChance(actorData, 'forumCommentChance', false);
       if (Math.random() * 100 < commentChance) {
         let text = null;
         if (isNet) {
@@ -999,7 +1121,13 @@
         }
         if (text && String(text).trim()) {
           target.comments = target.comments || [];
-          target.comments.push({ id: uid('wc'), authorId: actor.id, authorType: actor.type, text: String(text).trim().slice(0, 200), createdAt: Date.now() });
+          let replyTo = null;
+          if (target.comments.length && Math.random() < 0.45) {
+            const comment = pick(target.comments);
+            const rp = comment.authorId === 'user' ? currentUser() : (contactMap.get(comment.authorId) || netizenMap.get(comment.authorId));
+            if (rp) replyTo = { name: rp.forumNickname || rp.name, id: comment.id };
+          }
+          target.comments.push({ id: uid('wc'), authorId: actor.id, authorType: actor.type, text: String(text).trim().slice(0, 200), replyTo, createdAt: Date.now() });
           target.commentCount = target.comments.length;
           postChanged = true;
           count++;
@@ -1066,6 +1194,48 @@
     });
   }
 
+  function openForumUserEditor() {
+    const handle = TP.ui.sheet({
+      title: '编辑论坛资料',
+      subtitle: '只影响 Tart论坛，不会修改聊天和朋友圈资料。',
+      body: `<div class="form-stack">
+        <label class="field"><span>论坛网名</span><input id="forumUserName" maxlength="20" value="${escAttr(TP.settings.forumNickname || TP.settings.user.name || '')}" placeholder="论坛里显示的名字"></label>
+        <label class="field"><span>论坛个性签名</span><textarea id="forumUserBio" rows="3" maxlength="120" placeholder="写一句论坛签名">${esc(TP.settings.forumSignature || '')}</textarea></label>
+      </div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="saveForumUser">保存</button>`
+    });
+    handle.card.querySelector('#saveForumUser').addEventListener('click', async () => {
+      await TP.theme.updateSettings({
+        forumNickname: handle.card.querySelector('#forumUserName').value.trim(),
+        forumSignature: handle.card.querySelector('#forumUserBio').value.trim()
+      });
+      handle.close();
+      TP.ui.toast('论坛资料已更新', { type: 'success' });
+      TP.router.refresh();
+    });
+  }
+
+  function openForumRoleEditor(contact) {
+    const handle = TP.ui.sheet({
+      title: '编辑角色论坛资料',
+      subtitle: '只影响 Tart论坛，不会修改角色档案、聊天或朋友圈。',
+      body: `<div class="form-stack">
+        <label class="field"><span>论坛网名</span><input id="forumRoleName" maxlength="20" value="${escAttr(contact.forumNickname || contact.name || '')}" placeholder="角色在论坛的名字"></label>
+        <label class="field"><span>论坛个性签名</span><textarea id="forumRoleBio" rows="3" maxlength="120" placeholder="角色在论坛的签名">${esc(contact.forumSignature || '')}</textarea></label>
+      </div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="saveForumRole">保存</button>`
+    });
+    handle.card.querySelector('#saveForumRole').addEventListener('click', async () => {
+      contact.forumNickname = handle.card.querySelector('#forumRoleName').value.trim();
+      contact.forumSignature = handle.card.querySelector('#forumRoleBio').value.trim();
+      contact.updatedAt = Date.now();
+      await TP.db.put('contacts', contact);
+      handle.close();
+      TP.ui.toast('角色论坛资料已更新', { type: 'success' });
+      TP.router.refresh();
+    });
+  }
+
   function twitterProfileStats(posts, person, followingCount) {
     const likes = posts.reduce((sum, p) => sum + postLikes(p), 0);
     return `<div class="tw-profile-stats"><span><b>${posts.length}</b> 帖子</span><span><b>${likes}</b> 喜欢</span><span><b>${followingCount}</b> 正在关注</span></div>`;
@@ -1090,14 +1260,14 @@
         forumRepostChance: clamp(contact.forumRepostChance ?? 10, 10, 30)
       };
       const html = `<div class="app-view twitter-view tw-profile-view">
-        ${profileTopbar(contact.name, `${posts.length} 帖子`)}
+        ${profileTopbar(contact.forumNickname || contact.name, `${posts.length} 帖子`)}
         <div class="screen-scroll tw-profile-scroll">
           <section class="tw-profile-head">
             ${profileBannerAndAvatar(person, cover)}
             <div class="tw-profile-copy">
-              <div class="tw-profile-name"><h1>${esc(contact.name)}</h1>${twitterVerified(person)}</div>
+              <div class="tw-profile-name"><h1>${esc(contact.forumNickname || contact.name)}</h1>${twitterVerified(person)}</div>
               <p class="tw-profile-handle">${esc(twitterHandle(person))} · ${esc(contact.relation || '角色')}</p>
-              <p class="tw-profile-bio">${esc(contact.personality || contact.persona || contact.signature || '还没有写下简介。')}</p>
+              <p class="tw-profile-bio">${esc(contact.forumSignature || '还没有写下简介。')}</p>
               <div class="tw-profile-meta">${contact.gender ? `<span>${esc(contact.gender)}</span>` : ''}${contact.age ? `<span>${esc(contact.age)} 岁</span>` : ''}<span>${esc(contact.appearance || '')}</span></div>
               ${twitterProfileStats(posts, person, (contact.following || []).length)}
             </div>
@@ -1115,8 +1285,9 @@
       const contact = await TP.db.get('contacts', params.id);
       if (!contact) return;
       const goChat = () => TP.router.go({ name: 'chat', params: { id: contact.id } });
-      root.querySelector('#twProfileActions').innerHTML = `${followButtonHTML({ ...contact, type: 'contact' }, true)}<button class="tw-outline-btn" id="profileMsg">私信</button><button class="tw-outline-btn" id="profileEditArchive">编辑</button><button class="tw-outline-btn" id="profileForumSettings" aria-label="论坛行为设置">${TP.icon('sliders', 15)}</button>`;
+      root.querySelector('#twProfileActions').innerHTML = `${followButtonHTML({ ...contact, type: 'contact' }, true)}<button class="tw-outline-btn" id="profileMsg">私信</button><button class="tw-outline-btn" id="profileForumEdit">论坛资料</button><button class="tw-outline-btn" id="profileEditArchive">编辑</button><button class="tw-outline-btn" id="profileForumSettings" aria-label="论坛行为设置">${TP.icon('sliders', 15)}</button>`;
       root.querySelector('#profileMsg')?.addEventListener('click', goChat);
+      root.querySelector('#profileForumEdit')?.addEventListener('click', () => openForumRoleEditor(contact));
       root.querySelector('#profileEditArchive')?.addEventListener('click', () => TP.router.go({ name: 'characters', params: { edit: contact.id } }));
       const editAvatar = async () => {
         const img = await pickAvatar();
@@ -1195,9 +1366,9 @@
           <section class="tw-profile-head">
             ${profileBannerAndAvatar({ ...user, type: 'user' }, cover)}
             <div class="tw-profile-copy">
-              <div class="tw-profile-name"><h1>${esc(user.name)}</h1></div>
+              <div class="tw-profile-name"><h1>${esc(user.forumName)}</h1></div>
               <p class="tw-profile-handle">@you · Tart论坛用户</p>
-              <p class="tw-profile-bio">${esc(user.bio)}</p>
+              <p class="tw-profile-bio">${esc(user.forumBio)}</p>
               ${twitterProfileStats(posts, user, followedIds().length)}
             </div>
           </section>
@@ -1221,7 +1392,7 @@
       });
       root.querySelector('#twProfileActions').innerHTML = `<button class="tw-outline-btn" id="userComposeBtn">发一条动态</button><button class="tw-outline-btn" id="editUserProfile">编辑资料</button>`;
       root.querySelector('#userComposeBtn')?.addEventListener('click', () => openForumComposer());
-      root.querySelector('#editUserProfile')?.addEventListener('click', () => { if (TP.openProfileEditor) TP.openProfileEditor(); });
+      root.querySelector('#editUserProfile')?.addEventListener('click', () => openForumUserEditor());
       root.querySelector('#userAvatarEdit')?.addEventListener('click', async () => {
         const img = await pickAvatar();
         if (!img) return;

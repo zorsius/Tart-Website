@@ -63,10 +63,10 @@
       if (tab === 'chats') {
         bodyContent = `<div class="wx-chat-page">
           <div class="wx-search-row"><div class="contacts-search">${TP.icon('search', 17)}<input id="wxChatSearch" placeholder="搜索聊天" autocomplete="off"></div></div>
-          ${sortedChats.length ? `<div class="wx-chat-list" id="wxChatList">${sortedChats.map(c => `<button class="wx-chat-row" data-chat-id="${escAttr(c.id)}" ${c.isGroup ? 'data-group-chat="1"' : ''} data-search="${escAttr((c.name + ' ' + (c._last?.text || '')).toLowerCase())}">
+          ${sortedChats.length ? `<div class="wx-chat-list" id="wxChatList">${sortedChats.map(c => `<button class="wx-chat-row" data-chat-id="${escAttr(c.id)}" ${c.isGroup ? 'data-group-chat="1"' : ''} data-search="${escAttr(((c.userRemark || c.name) + ' ' + (c._last?.text || '')).toLowerCase())}">
             <span class="wx-avatar-wrap">${TP.ui.avatar(c, 49)}${c._unread ? `<i class="wx-dot">${c._unread > 99 ? '99+' : c._unread}</i>` : ''}</span>
             <span class="wx-chat-copy">
-              <span class="wx-chat-top"><strong>${esc(c.name || '未命名角色')}${c.isGroup ? ' <em class="group-tag">群聊</em>' : ''}${c.pinned ? ` ${TP.icon('pin', 10)}` : ''}</strong><small>${esc(shortTime(c._last?.createdAt || c.updatedAt))}</small></span>
+              <span class="wx-chat-top"><strong>${esc(c.userRemark || c.name || '未命名角色')}${c.isGroup ? ' <em class="group-tag">群聊</em>' : ''}${c.pinned ? ` ${TP.icon('pin', 10)}` : ''}</strong><small>${esc(shortTime(c._last?.createdAt || c.updatedAt))}</small></span>
               <span class="wx-chat-preview">${esc(previewOf(c._last))}</span>
             </span>
           </button>`).join('')}</div>` : TP.ui.emptyState('message', '还没有聊天', '先去「加好友」认识一个角色，再回来聊天。', `<button class="btn btn-primary btn-sm" id="wxEmptyAdd">添加第一位角色</button>`)}
@@ -89,10 +89,10 @@
             <span>填写性格、外貌与背景 ${TP.icon('chevron-right', 14)}</span>
           </button>
           <div class="wx-search-row"><div class="contacts-search">${TP.icon('search', 17)}<input id="wxFriendSearch" placeholder="搜索角色" autocomplete="off"></div></div>
-          ${contacts.length ? `<div class="wx-friend-list" id="wxFriendList">${contacts.map(c => `<div class="wx-friend-row" data-friend-id="${escAttr(c.id)}" data-search="${escAttr((c.name + ' ' + (c.relation || '') + ' ' + (c.tags || []).join(' ')).toLowerCase())}">
+          ${contacts.length ? `<div class="wx-friend-list" id="wxFriendList">${contacts.map(c => `<div class="wx-friend-row" data-friend-id="${escAttr(c.id)}" data-search="${escAttr(((c.userRemark || c.name) + ' ' + (c.relation || '')).toLowerCase())}">
             <button class="wx-friend-main" data-open-chat="${escAttr(c.id)}">
               ${TP.ui.avatar(c, 47)}
-              <span class="wx-friend-copy"><strong>${esc(c.name || '未命名角色')}</strong><small>${esc(c.userRemark || c.relation || '朋友')}${c.personality ? ` · ${esc(c.personality.slice(0, 16))}` : ''}</small></span>
+              <span class="wx-friend-copy"><strong>${esc(c.userRemark || c.name || '未命名角色')}</strong><small>${esc(c.relation || '朋友')}${c.personality ? ` · ${esc(c.personality.slice(0, 16))}` : ''}</small></span>
             </button>
             <button class="wx-friend-more" data-friend-more="${escAttr(c.id)}">${TP.icon('ellipsis', 18)}</button>
           </div>`).join('')}</div>` : TP.ui.emptyState('users', '通讯录还是空的', '添加角色之后，就可以和 TA 聊天、写朋友圈、逛论坛。', `<button class="btn btn-primary btn-sm" id="wxEmptyFriendAdd">添加角色</button>`)}

@@ -17,6 +17,7 @@
     lastAutoCheck: {},
     lastRoleCall: {},
     lastAvatarRequest: {},
+    lastRoleAdd: {},
     lastPickup: {},
     replying: {},
     busy: {}
@@ -471,6 +472,9 @@
       if (Math.random() * 100 < clamp(b.avatarRequestChance ?? 5, 1, 10)) {
         await requestAvatarChange(contact.id);
       }
+      if (Math.random() * 100 < clamp(b.addRoleChance ?? 10, 5, 35)) {
+        await requestRoleConnection(contact.id);
+      }
       await maybeAutoPhoneCheck(contact);
     } catch (err) {
       console.error('Reply sequence failed:', err);
@@ -721,23 +725,29 @@
       TP.ui.toast('TA 的查手机权限里没有开启任何操作', { type: 'error' });
       return;
     }
-    const allow = await TP.ui.dialog({
-      title: `${contact.name} 想查看你的手机`,
-      message: `${contact.name} 想查看你的手机。是否允许？选择「不允许」后TA不会进行任何操作。`,
-      confirmText: '允许',
-      cancelText: '不允许'
-    });
-    if (!allow) {
-      await createMessage(contactId, {
-        sender: 'system',
-        type: 'event',
-        text: `【查手机】你拒绝了${contact.name}查看手机。`,
-        meta: { phoneCheck: true, denied: true }
+    // 开启两项时随机选择一项或全选；只开启一项时只能执行那一项。
+    const selectedActions = allowed.length > 2
+      ? allowed
+      : (allowed.length === 2 && Math.random() < 0.5 ? [pick(allowed)] : allowed);
+    const needsConsent = selectedActions.some(action => action === 'lock' ? !actions.noConsentLock : !actions.noConsentSend);
+    if (needsConsent) {
+      const allow = await TP.ui.dialog({
+        title: `${contact.name} 想查看你的手机`,
+        message: `${contact.name} 想查看你的手机。是否允许？选择「不允许」后TA不会进行任何操作。`,
+        confirmText: '允许',
+        cancelText: '不允许'
       });
-      return;
+      if (!allow) {
+        await createMessage(contactId, {
+          sender: 'system',
+          type: 'event',
+          text: `【查手机】你拒绝了${contact.name}查看手机。`,
+          meta: { phoneCheck: true, denied: true }
+        });
+        return;
+      }
     }
     if (!isActiveChat(contactId)) return;
-    const action = pick(allowed);
     setPhoneCheckLock(true);
     try {
     await createMessage(contactId, {
@@ -749,6 +759,7 @@
     if (!auto) TP.ui.toast(`${contact.name}正在查看你的手机…`);
     await sleep(randomInt(900, 1700));
 
+    for (const action of selectedActions) {
     if (action === 'lock') {
       // 联系人达到 3 位及以上时，随机抽取一位联系人锁定；否则锁住唯一的那个人。
       const activeTargetIds = new Set(locks.filter(l => l.status === 'active').map(l => l.targetContactId));
@@ -762,7 +773,7 @@
           text: `【查手机】${contact.name}想锁住一段聊天，但手机里没有其他联系人。`,
           meta: { phoneCheck: true }
         });
-        return;
+        continue;
       }
       const lock = {
         id: uid('lock'),
@@ -793,7 +804,7 @@
           meta: { phoneCheck: true }
         });
         emitLockChange();
-        return;
+        continue;
       }
       const line = TP.cardlib.replyTextOf(card);
       await createMessage(target.id, {
@@ -810,6 +821,7 @@
       });
       TP.ui.toast(`${contact.name}以你的名义给「${target.name}」发了消息`, { duration: 3200 });
     }
+    }
     emitLockChange();
     } finally {
       setPhoneCheckLock(false);
@@ -817,6 +829,10 @@
   }
 
   /* ---------------- chat message rendering ---------------- */
+  function displayName(person) {
+    return (person && (person.userRemark || person.name)) || '角色';
+  }
+
   function typeLabel(message) {
     if (message.type === 'image') return '[图片]';
     if (message.type === 'sticker') return message.stickerEmoji || '[表情包]';
@@ -867,7 +883,7 @@
 
   function recalledHTML(message, contact) {
     return `<div class="system-line recalled-line" data-mid="${escAttr(message.id)}">
-      <span>${esc(contact.name)} 已撤回此消息</span>
+      <span>${esc(displayName(contact))} 已撤回此消息</span>
       <button class="recall-expand" data-recall-expand="${escAttr(message.id)}">展开</button>
       <div class="recalled-preview" hidden>${recalledOriginalHTML(message)}</div>
     </div>`;
@@ -879,16 +895,19 @@
       const avatarBtn = message.meta?.roleAvatarRequest
         ? `<button class="system-inline-btn" data-role-avatar-request="${escAttr(contact.id)}">${TP.icon('user', 13)} 帮 TA 选头像</button>`
         : '';
-      return `<div class="system-line ${avatarBtn ? 'role-request-line' : ''}"><span>${esc(message.text)}</span>${avatarBtn}</div>`;
+      const addReq = message.meta?.roleAddRequest && !message.meta?.roleAddResolved
+        ? `<span class="system-inline-actions"><button class="system-inline-btn" data-role-add-approve="${escAttr(message.id)}">同意</button><button class="system-inline-btn ghost" data-role-add-decline="${escAttr(message.id)}">拒绝</button></span>`
+        : '';
+      return `<div class="system-line ${avatarBtn || addReq ? 'role-request-line' : ''}"><span>${esc(message.text)}</span>${avatarBtn}${addReq}</div>`;
     }
     if (message.type === 'lock') {
       return lockCardHTML(message, locks);
     }
     if (message.type === 'pat' && message.sender !== 'user') {
-      return `<div class="system-line pat-line"><span>${esc(contact.name)} 拍了拍你${message.text ? ` · ${esc(message.text)}` : ''}</span></div>`;
+      return `<div class="system-line pat-line"><span>${esc(displayName(contact))} 拍了拍你${message.text ? ` · ${esc(message.text)}` : ''}</span></div>`;
     }
     if (message.type === 'pat' && message.sender === 'user') {
-      return `<div class="system-line pat-line"><span>你 拍了拍 ${esc(contact.name)}${message.text ? ` · ${esc(message.text)}` : ''}</span></div>`;
+      return `<div class="system-line pat-line"><span>你 拍了拍 ${esc(displayName(contact))}${message.text ? ` · ${esc(message.text)}` : ''}</span></div>`;
     }
     if (message.type === 'listen' && message.sender !== 'user') {
       return `<div class="msg-row theirs listen-row" data-mid="${escAttr(message.id)}">${TP.ui.avatar(contact, 36, 'msg-avatar')}<div class="msg-stack"><div class="bubble bubble-listen">${TP.icon('headphones', 18)}<div><strong>一起听邀请</strong><p>${esc(message.text || '要不要一起听会儿歌？')}</p><button class="listen-open-btn" data-chat-listen="1">去音乐里一起听</button></div></div></div></div>`;
@@ -935,10 +954,10 @@
     overlay.className = 'call-screen incoming-call';
     overlay.innerHTML = `<div class="call-bg"></div>
       <div class="call-content">
-        <div class="call-top"><span class="call-type">${video ? '视频通话邀请' : '语音通话邀请'}</span><span>来自 ${esc(contact.name)}</span></div>
+        <div class="call-top"><span class="call-type">${video ? '视频通话邀请' : '语音通话邀请'}</span><span>来自 ${esc(displayName(contact))}</span></div>
         <div class="call-person incoming-person">
           <div class="call-avatar incoming-pulse">${TP.ui.avatar(contact, 104)}</div>
-          <h2>${esc(contact.name)}</h2>
+          <h2>${esc(displayName(contact))}</h2>
           <p>${video ? '想和你视频通话' : '想和你语音通话'}</p>
         </div>
         <div class="call-controls incoming-controls">
@@ -983,6 +1002,47 @@
     return true;
   }
 
+  async function requestRoleConnection(contactId) {
+    const contact = await TP.db.get('contacts', contactId);
+    if (!contact) return false;
+    const now = Date.now();
+    if (now - (state.lastRoleAdd[contactId] || 0) < 6 * 60 * 60 * 1000) return false;
+    const contacts = await TP.db.all('contacts');
+    const friends = new Set(contact.roleFriends || []);
+    const candidates = contacts.filter(c => c.id !== contactId && !friends.has(c.id));
+    if (!candidates.length) return false;
+    const target = candidates[Math.floor(Math.random() * candidates.length)];
+    state.lastRoleAdd[contactId] = now;
+    await createMessage(contactId, {
+      sender: 'system',
+      type: 'event',
+      text: `${contact.name} 想添加「${target.name}」为角色好友。`,
+      meta: { roleAddRequest: true, fromId: contactId, toId: target.id, targetName: target.name }
+    });
+    return true;
+  }
+
+  async function resolveRoleAdd(messageId, approve) {
+    const message = await TP.db.get('messages', messageId);
+    if (!message || !message.meta?.roleAddRequest || message.meta.roleAddResolved) return false;
+    const { fromId, toId, targetName } = message.meta;
+    const [from, to] = await Promise.all([TP.db.get('contacts', fromId), TP.db.get('contacts', toId)]);
+    if (!from || !to) return false;
+    if (approve) {
+      from.roleFriends = Array.from(new Set([...(from.roleFriends || []), toId]));
+      to.roleFriends = Array.from(new Set([...(to.roleFriends || []), fromId]));
+      from.updatedAt = Date.now(); to.updatedAt = Date.now();
+      await TP.db.put('contacts', from);
+      await TP.db.put('contacts', to);
+    }
+    message.meta.roleAddResolved = approve ? 'approved' : 'declined';
+    message.text = approve
+      ? `你同意了${from.name}添加「${targetName}」为角色好友。他们现在可以在朋友圈互相评论。`
+      : `你拒绝了${from.name}添加「${targetName}」为角色好友的申请。`;
+    await TP.db.put('messages', message);
+    return true;
+  }
+
   function openCallScreen(contact, video = false) {
     const overlay = document.createElement('div');
     overlay.className = 'call-screen';
@@ -993,7 +1053,7 @@
         <div class="call-top"><span class="call-type">${video ? '视频通话' : '语音通话'}</span><span id="callTimer">正在呼叫…</span></div>
         <div class="call-person">
           <div class="call-avatar" id="callAvatar">${TP.ui.avatar(contact, 104)}</div>
-          <h2>${esc(contact.name)}</h2>
+          <h2>${esc(displayName(contact))}</h2>
           <p id="callStatus">正在等待对方接听…</p>
         </div>
         <div class="call-controls">
@@ -1034,7 +1094,7 @@
       miniEl.className = 'call-mini tart-glass';
       miniEl.innerHTML = `<button class="call-mini-main" data-call-restore>
           <span class="call-mini-avatar">${TP.ui.avatar(contact, 32)}</span>
-          <span class="call-mini-copy"><strong>${esc(contact.name)}</strong><small id="callMiniTimer">${seconds ? formatTimer() : '正在呼叫…'}</small></span>
+          <span class="call-mini-copy"><strong>${esc(displayName(contact))}</strong><small id="callMiniTimer">${seconds ? formatTimer() : '正在呼叫…'}</small></span>
         </button>
         <button class="call-mini-end" data-call-end aria-label="挂断">${TP.icon('phone', 17)}</button>`;
       document.body.appendChild(miniEl);
@@ -1078,16 +1138,33 @@
     async function openCamera() {
       if (!video || !navigator.mediaDevices?.getUserMedia) return;
       try {
+        // 重新打开相机时先释放旧设备，避免重复占用摄像头。
+        if (stream) stream.getTracks().forEach(t => t.stop());
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
         videoEl.srcObject = stream;
         videoEl.hidden = false;
         avatarEl.hidden = true;
         overlay.classList.add('camera-on');
+        cameraOn = true;
+        cameraBtn?.classList.add('active');
       } catch (err) {
         TP.ui.toast('无法打开相机，已切换为头像通话', { type: 'error' });
         cameraOn = false;
         cameraBtn?.classList.remove('active');
       }
+    }
+    function closeCamera() {
+      if (stream) {
+        stream.getVideoTracks().forEach(track => {
+          track.stop();
+          try { stream.removeTrack(track); } catch (_) {}
+        });
+      }
+      try { videoEl.pause(); } catch (_) {}
+      videoEl.srcObject = null;
+      videoEl.hidden = true;
+      avatarEl.hidden = false;
+      overlay.classList.remove('camera-on');
     }
     setTimeout(() => {
       startedAt = Date.now();
@@ -1109,20 +1186,13 @@
       speakerBtn.classList.toggle('active');
       TP.ui.toast(speakerBtn.classList.contains('active') ? '已开启免提' : '已关闭免提', { duration: 1200 });
     });
-    cameraBtn?.addEventListener('click', () => {
-      cameraOn = !cameraOn;
-      cameraBtn.classList.toggle('active', cameraOn);
-      if (stream) {
-        stream.getVideoTracks().forEach(t => { t.enabled = cameraOn; });
-        videoEl.hidden = !cameraOn;
-        avatarEl.hidden = cameraOn;
-        overlay.classList.toggle('camera-on', cameraOn);
-      } else if (cameraOn) {
-        openCamera();
+    cameraBtn?.addEventListener('click', async () => {
+      if (cameraOn) {
+        cameraOn = false;
+        cameraBtn.classList.remove('active');
+        closeCamera();
       } else {
-        videoEl.hidden = true;
-        avatarEl.hidden = false;
-        overlay.classList.remove('camera-on');
+        await openCamera();
       }
     });
     let ended = false;
@@ -1213,7 +1283,7 @@
       const customBg = contact.chatBg ? `style="--chat-bg-image:url('${escAttr(contact.chatBg)}')"` : '';
       const body = messages.length ? renderMessages(contact, messages, locks) : `<div class="chat-empty-intro">
         <div class="chat-empty-avatar">${TP.ui.avatar(contact, 66)}</div>
-        <h3>${esc(contact.name)}</h3>
+        <h3>${esc(displayName(contact))}</h3>
         <p>${esc(contact.signature || contact.persona || '你们的故事，从这里开始。')}</p>
         <span class="empty-tip">说第一句话吧</span>
       </div>`;
@@ -1225,8 +1295,8 @@
         <header class="chat-navbar tart-glass">
           <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回">${TP.icon('chevron-left', 27)}</button></div>
           <button class="chat-title" id="chatTitle">
-            <strong>${esc(contact.name)}</strong>
-            <small>${contact.userRemark ? `${esc(contact.userRemark)} · ` : ''}${esc(contact.relation || '联系人')} · ${contact.behavior?.proactive ? '主动发言中' : '安静陪伴'}</small>
+            <strong>${esc(displayName(contact))}</strong>
+            <small>${esc(contact.relation || '联系人')} · ${contact.behavior?.proactive ? '主动发言中' : '安静陪伴'}</small>
           </button>
           <div class="chat-nav-right">
             <button class="chat-call-btn" id="chatVoiceCall" aria-label="语音通话">${TP.icon('phone', 19)}</button>
@@ -1303,6 +1373,18 @@
       messagesEl.addEventListener('click', async (e) => {
         const roleAvatarBtn = e.target.closest('[data-role-avatar-request]');
         if (roleAvatarBtn) { openAvatarRequest({ fromRole: true }); return; }
+        const roleAddApprove = e.target.closest('[data-role-add-approve]');
+        if (roleAddApprove) {
+          await TP.chatEngine.resolveRoleAdd(roleAddApprove.dataset.roleAddApprove, true);
+          TP.router.refresh();
+          return;
+        }
+        const roleAddDecline = e.target.closest('[data-role-add-decline]');
+        if (roleAddDecline) {
+          await TP.chatEngine.resolveRoleAdd(roleAddDecline.dataset.roleAddDecline, false);
+          TP.router.refresh();
+          return;
+        }
         const recallBtn = e.target.closest('[data-recall-expand]');
         if (recallBtn) {
           const line = recallBtn.closest('.recalled-line');
@@ -1943,6 +2025,7 @@
                 ${range('proactiveIntervalMax', '最长主动间隔', 60, 1440, 1, b.proactiveIntervalMax ?? 60, '分钟', '后台 tick 的最长判定间隔')}
               </div>
               ${range('letterChance', '角色主动寄信概率', 5, 35, 1, b.letterChance)}
+              ${range('addRoleChance', '添加另一位角色概率', 5, 35, 1, b.addRoleChance ?? 10, '%', '角色会向你申请添加另一位角色为好友')}
               ${range('rejectGroupChance', '拒绝加入群聊概率', 0, 10, 1, b.rejectGroupChance)}
             </section>
           </div>
@@ -1975,7 +2058,9 @@
                 ${range('phoneCheckAuto', '自动触发概率', 1, 30, 1, b.phoneCheckAuto)}
                 <div class="permission-list">
                   <label><input type="checkbox" id="beh_lockChat" ${b.phoneCheckActions?.lockChat !== false ? 'checked' : ''}><span><strong>锁住另一个联系人的聊天</strong><small>发起 20 分钟锁定申请</small></span></label>
+                  <label class="permission-sub"><input type="checkbox" id="beh_lockNoConsent" ${b.phoneCheckActions?.noConsentLock === true ? 'checked' : ''}><span><strong>锁聊天不需要我同意</strong><small>开启后角色直接锁定，不再弹允许/不允许</small></span></label>
                   <label><input type="checkbox" id="beh_sendAsUser" ${b.phoneCheckActions?.sendAsUser !== false ? 'checked' : ''}><span><strong>代你给另一个角色发消息</strong><small>以你的名义发送一条消息</small></span></label>
+                  <label class="permission-sub"><input type="checkbox" id="beh_sendNoConsent" ${b.phoneCheckActions?.noConsentSend === true ? 'checked' : ''}><span><strong>代发消息不需要我同意</strong><small>开启后角色直接代发，不再弹允许/不允许</small></span></label>
                 </div>
               </div>
               <button class="btn btn-secondary btn-sm" id="beh_runPhone">${TP.icon('shield', 15)} 立即让 TA 查一次手机</button>
@@ -2000,7 +2085,7 @@
           panes.forEach(p => p.classList.toggle('active', p.dataset.behaviorPane === btn.dataset.behaviorTab));
           card.querySelector('.sheet-body')?.scrollTo({ top: 0, behavior: 'smooth' });
         }));
-        const probabilityKeys = ['textChance', 'quoteChance', 'stickerChance', 'patChance', 'emojiWithTextChance', 'emojiAloneChance', 'recallChance', 'rejectGroupChance', 'letterChance', 'phoneCheckAuto', 'callVoiceChance', 'callVideoChance', 'rejectVoiceChance', 'rejectVideoChance', 'avatarRequestChance', 'avatarAgreeChance', 'remarkAgreeChance', 'chatPickupChance', 'readNoReplyChance', 'proactiveChance', 'proactiveIntervalMin', 'proactiveIntervalMax'];
+        const probabilityKeys = ['textChance', 'quoteChance', 'stickerChance', 'patChance', 'emojiWithTextChance', 'emojiAloneChance', 'recallChance', 'rejectGroupChance', 'letterChance', 'phoneCheckAuto', 'callVoiceChance', 'callVideoChance', 'rejectVoiceChance', 'rejectVideoChance', 'avatarRequestChance', 'avatarAgreeChance', 'remarkAgreeChance', 'chatPickupChance', 'readNoReplyChance', 'proactiveChance', 'proactiveIntervalMin', 'proactiveIntervalMax', 'addRoleChance'];
         const syncRange = (key) => {
           const inputEl = card.querySelector(`#beh_${key}`);
           const out = card.querySelector(`#out_${key}`);
@@ -2082,6 +2167,7 @@
             recallChance: clamp(num('recallChance'), 0, 20),
             rejectGroupChance: clamp(num('rejectGroupChance'), 0, 10),
             letterChance: clamp(num('letterChance'), 5, 35),
+            addRoleChance: clamp(num('addRoleChance'), 5, 35),
             callVoiceChance: clamp(num('callVoiceChance'), 10, 20),
             callVideoChance: clamp(num('callVideoChance'), 10, 20),
             rejectVoiceChance: clamp(num('rejectVoiceChance'), 5, 10),
@@ -2101,7 +2187,9 @@
             phoneCheckAuto: clamp(num('phoneCheckAuto'), 1, 30),
             phoneCheckActions: {
               lockChat: card.querySelector('#beh_lockChat').checked,
-              sendAsUser: card.querySelector('#beh_sendAsUser').checked
+              sendAsUser: card.querySelector('#beh_sendAsUser').checked,
+              noConsentLock: card.querySelector('#beh_lockNoConsent').checked,
+              noConsentSend: card.querySelector('#beh_sendNoConsent').checked
             }
           };
           contact.behavior = updated;
@@ -2449,6 +2537,7 @@
     approveLock,
     unlockLock,
     requestUnlock,
+    resolveRoleAdd,
     isChatLocked,
     proactive,
     requestAvatarChange,

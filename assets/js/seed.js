@@ -20,6 +20,7 @@
     recallChance: 7,
     rejectGroupChance: 5,
     letterChance: 15,
+    addRoleChance: 10,
     callVoiceChance: 15,
     callVideoChance: 15,
     rejectVoiceChance: 8,

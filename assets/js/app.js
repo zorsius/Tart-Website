@@ -309,6 +309,18 @@
       }
     }
 
+    if (TP.mail) {
+      if (!state.mailDue) {
+        state.mailDue = now + nextTickDelay(30, 60);
+        changed = true;
+      } else if (now >= state.mailDue) {
+        try { await TP.mail.processDueReplies(); } catch (err) { console.warn('Mail reply tick failed:', err); }
+        try { await TP.mail.maybeProactiveLetters(); } catch (err) { console.warn('Mail tick failed:', err); }
+        state.mailDue = now + nextTickDelay(30, 60);
+        changed = true;
+      }
+    }
+
     if (changed) await TP.db.setMeta(TICK_META, state);
   }
 
