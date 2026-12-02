@@ -1029,8 +1029,9 @@
       body: `<div class="form-stack">
         <label class="check-row"><input type="checkbox" id="backupIncludeKey"><span><strong>包含 API 密钥</strong><small>方便换设备后直接使用，但请妥善保管备份文件。</small></span></label>
         <label class="check-row"><input type="checkbox" id="backupToFolder"><span><strong>导出到指定文件夹</strong><small>电脑 Chrome / Edge 可直接选文件夹；手机通过系统分享面板保存到文件夹。</small></span></label>
-        <label class="check-row"><input type="checkbox" id="backupLight" checked><span><strong>轻量备份（不含音乐）</strong><small>音乐会让备份涨到几百 MB 并导致手机内存不足，因此备份默认不包含音乐；文字、角色、聊天、照片、字卡和设置都会保留。</small></span></label>
-        <label class="check-row"><input type="checkbox" id="backupNoPhotos" ${isMobile ? 'checked' : ''}><span><strong>不含相册照片（手机推荐）</strong><small>相册照片常常有几百 MB。勾选后备份只含聊天、角色、字卡、朋友圈、论坛和设置；恢复时本机现有相册不会被清空。</small></span></label>
+        <label class="check-row"><input type="checkbox" id="backupLight" checked><span><strong>轻量备份（不含音乐）</strong><small>音乐会让备份涨到几百 MB 并导致手机内存不足，因此备份默认不包含音乐。</small></span></label>
+        <label class="check-row"><input type="checkbox" id="backupNoPhotos" ${isMobile ? 'checked' : ''}><span><strong>不含相册照片</strong><small>恢复时本机现有相册不会被清空。</small></span></label>
+        <label class="check-row"><input type="checkbox" id="backupTextOnly" ${isMobile ? 'checked' : ''}><span><strong>纯文字备份（手机推荐）</strong><small>不含聊天图片、字卡图片、角色头像等所有图片，备份通常只有几 MB，手机可正常导入；文字、角色档案、聊天记录、字卡文字、朋友圈、论坛和设置都会保留。</small></span></label>
         <div class="backup-stats" id="backupStats">正在统计……</div>
         <div class="backup-breakdown" id="backupBreakdown"></div>
       </div>`,
@@ -1048,6 +1049,7 @@
       const includeKey = handle.card.querySelector('#backupIncludeKey').checked;
       const light = handle.card.querySelector('#backupLight').checked;
       const noPhotos = handle.card.querySelector('#backupNoPhotos').checked;
+      const textOnly = handle.card.querySelector('#backupTextOnly').checked;
       btn.disabled = true;
       btn.textContent = '正在整理……';
       try {
@@ -1056,7 +1058,7 @@
           try { dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); }
           catch (_) { dirHandle = null; }
         }
-        const result = await buildBackupFile(includeKey, { light, noPhotos });
+        const result = await buildBackupFile(includeKey, { light, noPhotos, textOnly });
         if (dirHandle) {
           const fileHandle = await dirHandle.getFileHandle(result.filename, { create: true });
           const writable = await fileHandle.createWritable();
@@ -1150,6 +1152,31 @@
     el.innerHTML = rows.map(r => `<span class="backup-size-row"><span>${r.label} · ${r.count} 项</span><strong>${TP.util.bytes(r.size)}</strong></span>`).join('');
   }
 
+  function stripBackupImages(data) {
+    const stripRow = (row) => {
+      if (!row || typeof row !== 'object') return row;
+      const copy = { ...row };
+      for (const key of ['dataUrl', 'imageUrl', 'avatar', 'stickerUrl', 'cover', 'background', 'forumCard', 'momentsCard', 'wallpaper', 'lockBackground', 'dataBase64']) {
+        if (copy[key]) delete copy[key];
+      }
+      if (Array.isArray(copy.images)) copy.images = [];
+      if (Array.isArray(copy.comments)) copy.comments = copy.comments.map(c => ({ ...c, imageUrl: undefined, images: [] }));
+      if (copy.type === 'image' && !copy.imageUrl) { copy.text = copy.text || '[图片已省略]'; }
+      if (copy.type === 'sticker') { copy.stickerUrl = undefined; }
+      return copy;
+    };
+    for (const key of ['contacts', 'messages', 'cards', 'moments', 'weibo', 'letters', 'netizens', 'groups', 'cardGroups', 'stickers', 'photos']) {
+      if (Array.isArray(data[key])) data[key] = data[key].map(stripRow);
+    }
+    if (data.settings) {
+      const s = { ...data.settings };
+      for (const k of ['wallpaper', 'lockWallpaper', 'background', 'lockScreenBg']) if (s[k]) delete s[k];
+      if (s.user) s.user = { ...s.user, avatar: null };
+      data.settings = s;
+    }
+    if (data.momentsCover) data.momentsCover = null;
+  }
+
   async function buildBackupFile(includeApiKey, options = {}) {
     let storeNames = ['contacts', 'messages', 'photos', 'moments', 'letters', 'cards', 'cardGroups', 'stickers', 'divinations', 'weibo', 'worldbook', 'locks', 'music', 'netizens', 'groups'];
     if (options.noPhotos) storeNames = storeNames.filter(name => name !== 'photos');
@@ -1160,6 +1187,7 @@
       data: {}
     };
     for (const name of storeNames) payload.data[name] = await TP.db.all(name);
+    if (options.textOnly) stripBackupImages(payload.data);
     const groupById = new Map((payload.data.cardGroups || []).map(group => [group.id, group]));
     payload.data.cards = (payload.data.cards || []).map(card => {
       const group = groupById.get(card.groupId);
@@ -1168,7 +1196,8 @@
     // 轻量备份：不把音乐 Blob 转 base64，避免几百 MB 字符串撑爆手机内存。
     payload.data.music = [];
     if (options.noPhotos) payload.data.photos = [];
-    payload.data.backupMode = options.noPhotos ? 'light-no-music-no-photos' : 'light-no-music';
+    if (options.textOnly) payload.data.backupMode = 'text-only';
+    else payload.data.backupMode = options.noPhotos ? 'light-no-music-no-photos' : 'light-no-music';
     const settings = JSON.parse(JSON.stringify(TP.settings));
     if (!includeApiKey && settings.api) settings.api.apiKey = '';
     payload.data.settings = settings;
@@ -1313,13 +1342,14 @@
       TP.ui.toast('这不是 Tart 的备份文件', { type: 'error' });
       return;
     }
-    if (parsed.data.backupMode === 'light-no-music' || parsed.data.backupMode === 'light-no-music-no-photos') {
-      const noPhotos = parsed.data.backupMode === 'light-no-music-no-photos';
+    if (parsed.data.backupMode) {
+      const mode = parsed.data.backupMode;
+      const textOnly = mode === 'text-only';
       const okLight = await TP.ui.dialog({
-        title: '这是轻量备份',
-        message: noPhotos
-          ? '这份备份不包含音乐和相册照片。恢复后聊天、角色、字卡、朋友圈、论坛和设置会覆盖，本机现有音乐与相册会保留。'
-          : '这份备份不包含音乐文件，恢复后音乐库会保留本机现有内容，其他内容都会恢复。',
+        title: textOnly ? '这是纯文字备份' : '这是轻量备份',
+        message: textOnly
+          ? '这份备份不包含音乐、相册照片和所有图片（聊天图片、表情包、角色头像）。恢复后文字、角色档案、聊天记录、字卡文字、朋友圈、论坛和设置会覆盖；本机现有音乐、相册和图片会保留。'
+          : '这份备份不包含音乐文件，本机现有音乐与相册会保留，其他内容都会恢复。',
         confirmText: '继续恢复'
       });
       if (!okLight) return;
@@ -1337,6 +1367,7 @@
       const skippedStores = new Set();
       if (parsed.data.backupMode?.includes('light-no-music')) skippedStores.add('music');
       if (parsed.data.backupMode?.includes('no-photos')) skippedStores.add('photos');
+      if (parsed.data.backupMode === 'text-only') { skippedStores.add('music'); skippedStores.add('photos'); }
       const allStores = ['contacts', 'messages', 'photos', 'music', 'moments', 'letters', 'cards', 'cardGroups', 'stickers', 'divinations', 'weibo', 'worldbook', 'locks', 'netizens', 'groups'];
       const storesToClear = allStores.filter(name => !skippedStores.has(name));
       for (const name of storesToClear) await TP.db.clear(name);
