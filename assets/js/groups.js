@@ -138,12 +138,19 @@
 
   async function groupReplies(group, members, userText, onMessage) {
     if (!members.length) return;
+    // 每条用户消息随机抽取一位或多位群角色回复。
+    const shuffled = members.slice().sort(() => Math.random() - 0.5);
+    const maxResponders = Math.min(shuffled.length, 4);
+    const replyCount = shuffled.length === 1
+      ? 1
+      : (Math.random() < 0.55 ? 1 : randomInt(2, maxResponders));
+    const responders = shuffled.slice(0, replyCount);
     const cards = await TP.db.all('cards');
     const history = (await TP.db.getAllBy('messages', 'contactId', group.id))
       .filter(m => ['user', 'role'].includes(m.sender) && m.type === 'text' && m.text);
     let sent = 0;
     let missing = false;
-    for (const member of members) {
+    for (const member of responders) {
       const b = member.behavior || {};
       // 已读不回：与单聊同一开关、同一概率。
       if (b.readNoReply && Math.random() * 100 < clamp(b.readNoReplyChance ?? 2, 1, 5)) {
