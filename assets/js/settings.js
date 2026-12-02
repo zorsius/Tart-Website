@@ -1349,27 +1349,11 @@
   async function importBackup(presetParsed = null) {
     let parsed = presetParsed;
     if (!parsed) {
-      if (typeof window.showOpenFilePicker === 'function') {
-        try {
-          const [handle] = await window.showOpenFilePicker({
-            types: [{ description: 'Tart 备份', accept: { 'application/json': ['.json'] } }],
-            multiple: false
-          });
-          if (!handle) return;
-          const file = await handle.getFile();
-          const text = await file.text();
-          try { parsed = JSON.parse(text); }
-          catch (_) { TP.ui.toast(`无法解析 ${file.name}（${(file.size / 1024 / 1024).toFixed(1)} MB）`, { type: 'error', duration: 5000 }); return; }
-          await importBackup(parsed);
-          return;
-        } catch (err) {
-          if (err && err.name === 'AbortError') return;
-        }
-      }
-      const files = await TP.files.pickFiles({ accept: '.json,application/json' });
+      const files = await TP.files.pickFiles({ accept: '' });
       if (!files[0]) return;
-      if (!/\.json$/i.test(files[0].name || '') && files[0].type !== 'application/json') {
-        TP.ui.toast('备份文件仅支持 .json 格式', { type: 'error' });
+      const name = files[0].name || '';
+      if (!/\.(json|txt)$/i.test(name) && files[0].type !== 'application/json' && files[0].type !== 'text/plain' && files[0].type !== '') {
+        TP.ui.toast(`请选择 .json 备份文件（当前：${name}）`, { type: 'error', duration: 5000 });
         return;
       }
       if (files[0].size > 80 * 1024 * 1024) {
@@ -1380,9 +1364,9 @@
         const file = files[0];
         const text = await file.text();
         try {
-          parsed = JSON.parse(text);
+          parsed = JSON.parse(text.replace(/^\uFEFF/, '').trim());
         } catch (_) {
-          TP.ui.toast(`无法解析这个备份文件（${(file.size / 1024 / 1024).toFixed(1)} MB），手机可能读取不完整，请改用「从文件夹导入」或换用较小的轻量备份`, { type: 'error', duration: 5000 });
+          TP.ui.toast(`无法解析 ${name}（${(file.size / 1024 / 1024).toFixed(1)} MB），请确认选中的是 Tart 备份文件`, { type: 'error', duration: 6000 });
           return;
         }
       } catch (err) {
