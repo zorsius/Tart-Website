@@ -1048,7 +1048,6 @@
       btn.disabled = true;
       btn.textContent = '正在整理……';
       try {
-        // 先选文件夹，保留浏览器的用户手势。
         let dirHandle = null;
         if (wantFolder && typeof window.showDirectoryPicker === 'function') {
           try { dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); }
