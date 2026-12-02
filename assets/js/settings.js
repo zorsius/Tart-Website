@@ -1511,6 +1511,8 @@
         }
         if (rows.length) await TP.db.bulkPut(name, rows);
       }
+      // 恢复后立即关闭启动自动播种，避免重启时覆盖已恢复的数据。
+      await TP.db.setMeta('seeded_v2', true);
       // 按备份中每张字卡自带的分组指令恢复分组，保证分组名与导出前一致。
       const restoredGroups = await TP.db.all('cardGroups');
       const restoredCards = await TP.db.all('cards');
@@ -1546,8 +1548,7 @@
       await TP.db.setMeta('seeded_v2', true);
       loading.close();
       TP.ui.toast('恢复完成，正在重新打开…', { type: 'success' });
-      setTimeout(() => location.reload(), 800);
-    } catch (err) {
+      setTimeout(() => location.reload(), 800);    } catch (err) {
       loading.close();
       console.error(err);
       TP.ui.toast(err.message || '恢复失败', { type: 'error' });
