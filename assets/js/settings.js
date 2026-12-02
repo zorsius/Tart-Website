@@ -982,8 +982,14 @@
             <span class="eyebrow">PORTABLE MEMORY</span>
             <h2>把这里的一切，收进一个文件</h2>
             <p>导出为 .txt 备份（内容仍是完整 JSON），也可以直接保存到指定文件夹；导入支持选择单个文件或整个文件夹。聊天、角色档案、群聊、论坛、网友、世界书、信件、相册、音乐、字卡和设置都会被包含在内。</p>
+            <p class="form-hint" id="backupModuleVersion">备份模块 v5 · 本机备份 / 粘贴恢复 / .txt 文件</p>
           </section>
           <div class="backup-actions">
+            <button class="backup-action-card" id="backupLocalNow">
+              <span class="backup-action-icon export">${TP.icon('database', 22)}</span>
+              <span><strong>备份到本机</strong><small>不生成文件，直接保存在 App 内</small></span>
+              ${TP.icon('chevron-right', 18)}
+            </button>
             <button class="backup-action-card" id="exportBackup">
               <span class="backup-action-icon export">${TP.icon('download', 22)}</span>
               <span><strong>导出备份</strong><small>下载完整数据到本地</small></span>
@@ -1026,12 +1032,26 @@
     },
     mount(root) {
       root.querySelector('#exportBackup').addEventListener('click', openExportSheet);
+      root.querySelector('#backupLocalNow').addEventListener('click', backupToLocal);
       root.querySelector('#importBackup').addEventListener('click', importBackup);
       root.querySelector('#importBackupFolder').addEventListener('click', importBackupFolder);
       root.querySelector('#importBackupPaste').addEventListener('click', importBackupPaste);
       root.querySelector('#importBackupLocal').addEventListener('click', importBackupLocal);
     }
   };
+
+  async function backupToLocal() {
+    try {
+      TP.ui.toast('正在生成本机备份…', { duration: 1500 });
+      const result = await buildBackupFile(false, { light: true, noPhotos: true, textOnly: false });
+      const saved = await TP.db.getMeta('lastBackup', null);
+      if (!saved || !saved.blob) { TP.ui.toast('保存失败，请重试', { type: 'error' }); return; }
+      TP.ui.toast(`已备份到本机：${saved.filename} · ${TP.util.bytes(saved.blob.size)}`, { type: 'success', duration: 4000 });
+    } catch (err) {
+      console.error(err);
+      TP.ui.toast(err.message || '本机备份失败', { type: 'error' });
+    }
+  }
 
   function openExportSheet() {
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
