@@ -1,6 +1,6 @@
 (function () {
   const TP = window.TP;
-  const { esc, escAttr, uid, clamp } = TP.util;
+  const { esc, escAttr, uid, clamp, randomInt } = TP.util;
 
   const SYSTEM_EMOJI_GROUPS = [
     ['常用', TP.cardlib.SYSTEM_EMOJI.slice(0, 12)],
@@ -52,6 +52,11 @@
       </details>`;
     }
     let bubble = '';
+    if (message.type === 'pat') {
+      const senderName = mine ? '你' : author;
+      const targetName = message.meta?.patTargetName || (mine ? '群成员' : '你');
+      return `<div class="system-line pat-line" data-mid="${escAttr(message.id)}"><span>${esc(senderName)} 拍了拍 ${esc(targetName)}${message.text ? ` · ${esc(message.text)}` : ''}</span></div>`;
+    }
     if (message.type === 'sticker') {
       bubble = `<div class="bubble bubble-sticker">${message.stickerUrl ? `<img src="${escAttr(message.stickerUrl)}" alt="表情包">` : `<span>${esc(message.stickerEmoji || '🫧')}</span>`}</div>`;
     } else if (message.type === 'emoji') {
@@ -174,7 +179,9 @@
           };
         }
       }
-      await new Promise(r => setTimeout(r, 500 + Math.random() * 1000));
+      const delayMin = clamp(Number(group.replyDelayMin ?? 1), 1, 30);
+      const delayMax = Math.max(delayMin, clamp(Number(group.replyDelayMax ?? 3), 1, 30));
+      await new Promise(r => setTimeout(r, randomInt(delayMin * 1000, delayMax * 1000)));
       const message = await putGroupMessage(group, {
         sender: 'role', roleId: member.id, roleName: member.name,
         roleAvatar: member.avatar || null, ...payload, read: false
@@ -204,11 +211,11 @@
           await new Promise(r => setTimeout(r, 250 + Math.random() * 500));
           const card = pats[Math.floor(Math.random() * pats.length)];
           const extra = await putGroupMessage(group, {
-            sender: 'role', roleId: member.id, roleName: member.name,
-            roleAvatar: member.avatar || null, ...TP.cardlib.messagePayload(card), read: false
+            sender: 'system', type: 'event',
+            text: `${member.userRemark || member.name} 拍了拍你 · ${card.front || '轻轻拍了拍你'}`,
+            meta: { patFromRole: true, patTargetName: '你' }, read: true
           });
           if (onMessage) onMessage(extra);
-          scheduleGroupRecall(group, extra, member);
         }
       }
       if (Math.random() * 100 < clamp(b.emojiAloneChance ?? 12, 10, 20)) {
@@ -312,6 +319,10 @@
         <div class="group-edit-avatar"><span id="groupEditAvatarPreview">${avatar ? `<img src="${escAttr(avatar)}" alt="群头像">` : TP.icon('users', 28)}</span><button class="btn btn-secondary btn-sm" id="groupPickAvatar">${TP.icon('image', 15)} 更换群头像</button></div>
         <label class="field"><span>群聊名称</span><input id="groupEditName" maxlength="30" value="${escAttr(group.name || '')}"></label>
         <label class="field"><span>群公告</span><textarea id="groupEditAnnouncement" rows="5" maxlength="500" placeholder="写一条群公告……">${esc(group.announcement || '')}</textarea></label>
+        <label class="field"><span>群聊角色回复时长（秒）</span><div class="behavior-dual">
+          <label><span>最短</span><input type="number" id="groupReplyDelayMin" min="1" max="30" value="${clamp(Number(group.replyDelayMin ?? 1), 1, 30)}"></label>
+          <label><span>最长</span><input type="number" id="groupReplyDelayMax" min="1" max="30" value="${clamp(Number(group.replyDelayMax ?? 3), 1, 30)}"></label>
+        </div></label>
       </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="saveGroupEdit">保存</button>`
     });
@@ -326,6 +337,8 @@
     handle.card.querySelector('#saveGroupEdit').addEventListener('click', async () => {
       group.name = handle.card.querySelector('#groupEditName').value.trim() || group.name;
       group.announcement = handle.card.querySelector('#groupEditAnnouncement').value.trim();
+      group.replyDelayMin = clamp(Number(handle.card.querySelector('#groupReplyDelayMin').value) || 1, 1, 30);
+      group.replyDelayMax = Math.max(group.replyDelayMin, clamp(Number(handle.card.querySelector('#groupReplyDelayMax').value) || 3, 1, 30));
       if (avatar) group.avatar = avatar;
       group.updatedAt = Date.now();
       await TP.db.put('groups', group);
@@ -443,6 +456,100 @@
     });
   }
 
+  async function openGroupCallPicker(group, members, video) {
+    if (!members.length) { TP.ui.toast('群里还没有角色', { type: 'error' }); return; }
+    const handle = TP.ui.sheet({
+      title: video ? '群聊视频通话' : '群聊语音通话',
+      subtitle: '选择要拨打的群成员，可以同时选择多位。',
+      body: `<div class="form-stack"><div class="group-invite-list">${members.map(m => `<label class="group-invite-row"><span>${TP.ui.avatar(m, 38)}<strong>${esc(m.userRemark || m.name)}</strong><small>${esc(m.relation || '角色')}</small></span><input type="checkbox" value="${escAttr(m.id)}" checked></label>`).join('')}</div></div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="startGroupCall">拨打</button>`
+    });
+    handle.card.querySelector('#startGroupCall').addEventListener('click', () => {
+      const ids = Array.from(handle.card.querySelectorAll('.group-invite-row input:checked')).map(i => i.value);
+      if (!ids.length) { TP.ui.toast('请至少选择一位角色', { type: 'error' }); return; }
+      handle.close();
+      openGroupCall(group, members.filter(m => ids.includes(m.id)), video);
+    });
+  }
+
+  function openGroupCall(group, selected, video) {
+    const overlay = document.createElement('div');
+    overlay.className = 'call-screen group-call-screen';
+    overlay.innerHTML = `<div class="call-bg"></div>
+      <video class="call-video" id="groupCallVideo" autoplay muted playsinline hidden></video>
+      <div class="call-content">
+        <div class="call-top"><span class="call-type">${video ? '群视频通话' : '群语音通话'}</span><span id="groupCallTimer">正在接通…</span></div>
+        <div class="call-person group-call-people">
+          <div class="group-call-avatars">${selected.map(m => `<span>${TP.ui.avatar(m, 64)}<small>${esc(m.userRemark || m.name)}</small></span>`).join('')}</div>
+          <p>${selected.length} 位角色在通话中</p>
+        </div>
+        <div class="call-controls">
+          <button class="call-control" id="groupCallMute"><span>${TP.icon('mic', 22)}</span><small>静音</small></button>
+          ${video ? `<button class="call-control active" id="groupCallCamera"><span>${TP.icon('video', 22)}</span><small>相机</small></button>` : ''}
+          <button class="call-control" id="groupCallSpeaker"><span>${TP.icon('volume', 22)}</span><small>免提</small></button>
+          <button class="call-control end" id="groupCallEnd"><span>${TP.icon('phone', 24)}</span><small>挂断</small></button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    requestAnimationFrame(() => overlay.classList.add('visible'));
+    const timerEl = overlay.querySelector('#groupCallTimer');
+    const videoEl = overlay.querySelector('#groupCallVideo');
+    let stream = null, timer = null, seconds = 0, muted = false, cameraOn = false;
+    const cameraBtn = overlay.querySelector('#groupCallCamera');
+    const stopCamera = () => {
+      if (!stream) return;
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+      videoEl.hidden = true;
+      videoEl.srcObject = null;
+      overlay.classList.remove('camera-on');
+    };
+    const startCamera = async () => {
+      if (!video || !navigator.mediaDevices?.getUserMedia) return;
+      try {
+        stopCamera();
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        videoEl.srcObject = stream;
+        videoEl.hidden = false;
+        overlay.classList.add('camera-on');
+        cameraOn = true;
+        cameraBtn?.classList.add('active');
+      } catch (_) {
+        cameraOn = false;
+        cameraBtn?.classList.remove('active');
+        TP.ui.toast('无法打开相机，已切换为头像通话', { type: 'error' });
+      }
+    };
+    overlay.querySelector('#groupCallMute').addEventListener('click', (e) => {
+      muted = !muted;
+      e.currentTarget.classList.toggle('active', muted);
+      e.currentTarget.querySelector('small').textContent = muted ? '已静音' : '静音';
+    });
+    overlay.querySelector('#groupCallSpeaker').addEventListener('click', (e) => {
+      e.currentTarget.classList.toggle('active');
+    });
+    cameraBtn?.addEventListener('click', () => {
+      if (cameraOn) { cameraOn = false; cameraBtn.classList.remove('active'); stopCamera(); }
+      else startCamera();
+    });
+    timer = setInterval(() => {
+      seconds++;
+      timerEl.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    }, 1000);
+    overlay.querySelector('#groupCallEnd').addEventListener('click', async () => {
+      clearInterval(timer);
+      stopCamera();
+      overlay.classList.remove('visible');
+      setTimeout(() => overlay.remove(), 260);
+      const duration = seconds ? `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}` : '未接通';
+      await putGroupMessage(group, {
+        sender: 'system', type: 'event',
+        text: `${video ? '群视频通话' : '群语音通话'} · ${duration}`, read: true
+      });
+      if (TP.router.current.name === 'groupChat' && TP.router.current.params.id === group.id) TP.router.refresh();
+    });
+  }
+
   TP.screens.groupChat = {
     async render(params = {}) {
       const [group, contacts, messages] = await Promise.all([
@@ -468,7 +575,7 @@
         <header class="chat-navbar tart-glass">
           <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回">${TP.icon('chevron-left', 27)}</button></div>
           <button class="chat-title" id="groupTitle"><strong>${esc(group.name)}</strong><small>群聊 · ${members.length} 位角色</small></button>
-          <div class="chat-nav-right"><button class="chat-more" id="groupMore" aria-label="群聊信息">${TP.icon('ellipsis', 24)}</button></div>
+          <div class="chat-nav-right"><button class="chat-call-btn" id="groupVoiceCall" aria-label="群语音通话">${TP.icon('phone', 19)}</button><button class="chat-call-btn" id="groupVideoCall" aria-label="群视频通话">${TP.icon('video', 20)}</button><button class="chat-more" id="groupMore" aria-label="群聊信息">${TP.icon('ellipsis', 24)}</button></div>
         </header>
         ${group.announcement ? `<div class="group-announcement">${TP.icon('pin', 13)} <span>${esc(group.announcement)}</span></div>` : ''}
         <div class="chat-scroll" id="groupChatScroll"><div class="chat-messages" id="groupMessages">${body}</div><div class="chat-scroll-anchor"></div></div>
@@ -757,7 +864,11 @@
           if (!pats.length) { TP.ui.toast('用户专属字卡库里还没有拍一拍', { type: 'error' }); return; }
           const value = await TP.ui.actionSheet({ title: '选择拍一拍', options: pats.slice(0, 12).map(card => ({ label: card.front || '轻轻拍了拍你', icon: 'hand', value: card.id })) });
           const card = pats.find(c => c.id === value);
-          if (card) await sendPayload({ type: 'pat', text: card.front || '轻轻拍了拍你', meta: { cardId: card.id, cardKind: 'pat' } });
+          if (card) {
+            const targetId = await TP.ui.actionSheet({ title: '拍一拍谁', options: members.map(m => ({ label: m.userRemark || m.name, icon: 'user', value: m.id })) });
+            const target = members.find(m => m.id === targetId);
+            if (target) await sendPayload({ type: 'pat', text: card.front || '轻轻拍了拍你', meta: { cardId: card.id, cardKind: 'pat', patTargetId: target.id, patTargetName: target.userRemark || target.name } });
+          }
         }
         if (action === 'survey') await openGroupSurvey(group, members, () => {
           if (TP.router.current.name === 'groupChat' && TP.router.current.params.id === group.id) TP.router.refresh();
@@ -795,6 +906,8 @@
           TP.router.go({ name: 'contacts', params: { tab: 'chats' } }, { replace: true });
         }
       };
+      root.querySelector('#groupVoiceCall')?.addEventListener('click', () => openGroupCallPicker(group, members, false));
+      root.querySelector('#groupVideoCall')?.addEventListener('click', () => openGroupCallPicker(group, members, true));
       root.querySelector('#groupMore').addEventListener('click', openMore);
       root.querySelector('#groupTitle').addEventListener('click', openMore);
     }
