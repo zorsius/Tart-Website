@@ -981,7 +981,7 @@
             <div class="backup-art">${TP.icon('cloud', 34)}<i></i><i></i></div>
             <span class="eyebrow">PORTABLE MEMORY</span>
             <h2>把这里的一切，收进一个文件</h2>
-            <p>导出为 .json 备份，也可以直接保存到指定文件夹；导入支持选择单个文件或整个文件夹。聊天、角色档案、群聊、论坛、网友、世界书、信件、相册、音乐、字卡和设置都会被包含在内。</p>
+            <p>导出为 .txt 备份（内容仍是完整 JSON），也可以直接保存到指定文件夹；导入支持选择单个文件或整个文件夹。聊天、角色档案、群聊、论坛、网友、世界书、信件、相册、音乐、字卡和设置都会被包含在内。</p>
           </section>
           <div class="backup-actions">
             <button class="backup-action-card" id="exportBackup">
@@ -991,12 +991,12 @@
             </button>
             <button class="backup-action-card" id="importBackup">
               <span class="backup-action-icon import">${TP.icon('upload', 22)}</span>
-              <span><strong>导入备份</strong><small>选择 .json 文件恢复</small></span>
+              <span><strong>导入备份</strong><small>选择 .txt / .json 备份恢复</small></span>
               ${TP.icon('chevron-right', 18)}
             </button>
             <button class="backup-action-card" id="importBackupFolder">
               <span class="backup-action-icon import">${TP.icon('folder', 22)}</span>
-              <span><strong>从文件夹导入</strong><small>选择备份所在文件夹，自动读取 .json</small></span>
+              <span><strong>从文件夹导入</strong><small>选择备份所在文件夹，自动读取 .txt / .json</small></span>
               ${TP.icon('chevron-right', 18)}
             </button>
           </div>
@@ -1240,7 +1240,7 @@
     const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
     const d = new Date();
     const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
-    return { payload, blob, filename: `tart-phone-backup-${stamp}.json` };
+    return { payload, blob, filename: `tart-phone-backup-${stamp}.txt` };
   }
 
   async function shareBackupFile(result) {
@@ -1293,7 +1293,7 @@
       try { dir = await window.showDirectoryPicker({ mode: 'read' }); } catch (_) { return; }
       try {
         for await (const entry of dir.values()) {
-          if (entry.kind === 'file' && /\.json$/i.test(entry.name)) candidates.push(entry);
+          if (entry.kind === 'file' && /\.(json|txt)$/i.test(entry.name)) candidates.push(entry);
         }
       } catch (err) {
         TP.ui.toast(err.message || '无法读取文件夹', { type: 'error' });
@@ -1304,7 +1304,7 @@
       const input = document.createElement('input');
       input.type = 'file';
       input.multiple = true;
-      input.accept = '.json,application/json';
+      input.accept = '';
       input.setAttribute('webkitdirectory', '');
       input.style.cssText = 'position:fixed;left:-9999px;opacity:0';
       document.body.appendChild(input);
@@ -1314,9 +1314,9 @@
         setTimeout(() => resolve([]), 120000);
       });
       input.remove();
-      candidates = files.filter(file => /\.json$/i.test(file.name));
+      candidates = files.filter(file => /\.(json|txt)$/i.test(file.name));
     }
-    if (!candidates.length) { TP.ui.toast('文件夹里没有 .json 备份文件', { type: 'error' }); return; }
+    if (!candidates.length) { TP.ui.toast('文件夹里没有 .txt / .json 备份文件', { type: 'error' }); return; }
     let entry = candidates[0];
     if (candidates.length > 1) {
       const value = await TP.ui.actionSheet({
@@ -1376,7 +1376,7 @@
     }
     if (!parsed || parsed.app !== 'TartPhone' || !parsed.data) {
       const raw = parsed && typeof parsed === 'object' ? String(parsed.app || '') + '|' + (Array.isArray(parsed.data) ? 'array' : typeof parsed.data) : typeof parsed;
-      TP.ui.toast(`这不是 Tart 的备份文件（${raw}）。请确认选择的是 tart-phone-backup 开头的 .json 文件`, { type: 'error', duration: 6000 });
+      TP.ui.toast(`这不是 Tart 的备份文件（${raw}）。请确认选择的是 tart-phone-backup 开头的备份文件`, { type: 'error', duration: 6000 });
       return;
     }
     if (parsed.data.backupMode) {
