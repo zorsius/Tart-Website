@@ -999,6 +999,11 @@
               <span><strong>从文件夹导入</strong><small>选择备份所在文件夹，自动读取 .txt / .json</small></span>
               ${TP.icon('chevron-right', 18)}
             </button>
+            <button class="backup-action-card" id="importBackupPaste">
+              <span class="backup-action-icon import">${TP.icon('copy', 22)}</span>
+              <span><strong>粘贴备份内容</strong><small>文件无法选中时，用文本方式恢复</small></span>
+              ${TP.icon('chevron-right', 18)}
+            </button>
           </div>
           <section class="info-card">
             <h3>${TP.icon('shield', 18)} 关于备份</h3>
@@ -1018,6 +1023,7 @@
       root.querySelector('#exportBackup').addEventListener('click', openExportSheet);
       root.querySelector('#importBackup').addEventListener('click', importBackup);
       root.querySelector('#importBackupFolder').addEventListener('click', importBackupFolder);
+      root.querySelector('#importBackupPaste').addEventListener('click', importBackupPaste);
     }
   };
 
@@ -1284,6 +1290,39 @@
     }
     TP.files.downloadBlob(result.blob, result.filename);
     return result.payload;
+  }
+
+  function importBackupPaste() {
+    const handle = TP.ui.sheet({
+      title: '粘贴备份内容',
+      subtitle: '在文件 App 里打开备份，全选并复制，再粘贴到这里。',
+      body: `<div class="form-stack">
+        <label class="field"><span>备份 JSON 内容</span><textarea id="pastedBackupText" rows="9" placeholder="在这里长按粘贴备份内容……"></textarea></label>
+        <button class="btn btn-secondary btn-sm" id="pasteFromClipboard">从剪贴板读取</button>
+        <p class="form-hint">内容通常以 {"app":"TartPhone" 开头。</p>
+      </div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="importPastedBackup">导入</button>`
+    });
+    const area = handle.card.querySelector('#pastedBackupText');
+    handle.card.querySelector('#pasteFromClipboard')?.addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text) { TP.ui.toast('剪贴板是空的', { type: 'error' }); return; }
+        area.value = text;
+        TP.ui.toast('已读取剪贴板', { type: 'success' });
+      } catch (_) {
+        TP.ui.toast('无法读取剪贴板，请长按输入框手动粘贴', { type: 'error' });
+      }
+    });
+    handle.card.querySelector('#importPastedBackup').addEventListener('click', async () => {
+      const raw = area.value.trim();
+      if (!raw) { TP.ui.toast('请先粘贴备份内容', { type: 'error' }); return; }
+      let parsed;
+      try { parsed = JSON.parse(raw.replace(/^\uFEFF/, '')); }
+      catch (_) { TP.ui.toast('内容不是完整的备份 JSON，可能没有复制全', { type: 'error', duration: 5000 }); return; }
+      handle.close();
+      await importBackup(parsed);
+    });
   }
 
   async function importBackupFolder() {
