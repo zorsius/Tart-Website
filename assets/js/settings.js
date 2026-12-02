@@ -1158,17 +1158,19 @@
   }
 
   function isImageSource(value) {
-    return typeof value === 'string' && (value.startsWith('data:image') || value.startsWith('data:audio') || value.startsWith('data:video') || value.startsWith('blob:'));
+    if (typeof value !== 'string' || value.length < 200) return false;
+    const v = value.trimStart();
+    return v.startsWith('data:') || v.startsWith('blob:') || v.length > 4000;
   }
 
   function stripDeepImages(value, depth = 0) {
     if (depth > 8 || value == null) return value;
     if (typeof value === 'string') return isImageSource(value) ? '' : value;
-    if (Array.isArray(value)) return value.map(item => stripDeepImages(item, depth + 1));
+    if (Array.isArray(value)) return value.map(item => stripDeepImages(item, depth + 1)).filter(item => item !== '');
     if (typeof value === 'object') {
       const out = {};
       for (const [key, val] of Object.entries(value)) {
-        if (isImageSource(val)) continue;
+        if (isImageSource(val)) { out[key] = ''; continue; }
         out[key] = stripDeepImages(val, depth + 1);
       }
       return out;
@@ -1176,19 +1178,24 @@
     return value;
   }
 
+  function stripRowImages(row) {
+    if (!row || typeof row !== 'object') return row;
+    const out = {};
+    for (const [key, val] of Object.entries(row)) {
+      if (isImageSource(val)) continue;
+      if (Array.isArray(val)) { out[key] = val.filter(item => !isImageSource(item)).map(item => stripRowImages(item)); continue; }
+      out[key] = val && typeof val === 'object' ? stripRowImages(val) : val;
+    }
+    return out;
+  }
+
   function stripBackupImages(data) {
     for (const key of Object.keys(data)) {
       if (!Array.isArray(data[key])) continue;
       if (key === 'photos') continue;
-      data[key] = data[key].map(row => {
-        if (!row || typeof row !== 'object') return row;
-        const cleaned = stripDeepImages(row);
-        if (cleaned.type === 'image' && !cleaned.imageUrl) cleaned.text = cleaned.text || '[图片已省略]';
-        if (cleaned.type === 'sticker') cleaned.stickerEmoji = cleaned.stickerEmoji || '🫧';
-        return cleaned;
-      });
+      data[key] = data[key].map(row => stripRowImages(row));
     }
-    if (data.settings) data.settings = stripDeepImages(data.settings);
+    if (data.settings) data.settings = stripRowImages(data.settings);
     if (data.momentsCover) data.momentsCover = null;
   }
 
@@ -1202,21 +1209,34 @@
       data: {}
     };
     for (const name of storeNames) payload.data[name] = await TP.db.all(name);
-    if (options.textOnly) stripBackupImages(payload.data);
     const groupById = new Map((payload.data.cardGroups || []).map(group => [group.id, group]));
     payload.data.cards = (payload.data.cards || []).map(card => {
       const group = groupById.get(card.groupId);
       return group ? { ...card, groupName: group.name, groupScope: group.scope, groupKind: group.kind, groupOwnerId: group.ownerId || '' } : card;
     });
+    if (options.textOnly) stripBackupImages(payload.data);
     // 轻量备份：不把音乐 Blob 转 base64，避免几百 MB 字符串撑爆手机内存。
-    payload.data.music = [];
+    if (options.light) {
+      payload.data.music = [];
+    } else {
+      // 完整备份：音乐以 base64 写入，文件会很大。
+      payload.data.music = await Promise.all(payload.data.music.map(async (track) => {
+        const copy = { ...track };
+        if (copy.blob instanceof Blob) copy.dataBase64 = await TP.files.blobToDataURL(copy.blob);
+        delete copy.blob;
+        return copy;
+      }));
+    }
     if (options.noPhotos) payload.data.photos = [];
     if (options.textOnly) payload.data.backupMode = 'text-only';
-    else payload.data.backupMode = options.noPhotos ? 'light-no-music-no-photos' : 'light-no-music';
+    else if (options.noPhotos) payload.data.backupMode = 'light-no-music-no-photos';
+    else payload.data.backupMode = 'light-no-music';
+    if (!payload.data.backupMode) payload.data.backupMode = 'full';
     const settings = JSON.parse(JSON.stringify(TP.settings));
     if (!includeApiKey && settings.api) settings.api.apiKey = '';
-    payload.data.settings = settings;
+    payload.data.settings = options.textOnly ? stripRowImages(settings) : settings;
     payload.data.momentsCover = await TP.db.getMeta('momentsCover', null);
+    if (options.textOnly && payload.data.momentsCover) payload.data.momentsCover = null;
     const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
     const d = new Date();
     const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
