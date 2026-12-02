@@ -1022,12 +1022,14 @@
   };
 
   function openExportSheet() {
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     const handle = TP.ui.sheet({
       title: '导出备份',
       subtitle: '备份文件只保存在你的设备上。',
       body: `<div class="form-stack">
         <label class="check-row"><input type="checkbox" id="backupIncludeKey"><span><strong>包含 API 密钥</strong><small>方便换设备后直接使用，但请妥善保管备份文件。</small></span></label>
         <label class="check-row"><input type="checkbox" id="backupToFolder"><span><strong>导出到指定文件夹</strong><small>电脑 Chrome / Edge 可直接选文件夹；手机通过系统分享面板保存到文件夹。</small></span></label>
+        <label class="check-row"><input type="checkbox" id="backupLight" ${isMobile ? 'checked' : ''}><span><strong>轻量备份（不含音乐）</strong><small>手机建议开启，避免音乐文件过大导致导出失败；文字、角色、聊天、照片、字卡和设置仍会保留。</small></span></label>
         <div class="backup-stats" id="backupStats">正在统计……</div>
       </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="doExport">生成并导出</button>`
@@ -1042,6 +1044,7 @@
       const btn = e.currentTarget;
       const wantFolder = handle.card.querySelector('#backupToFolder').checked;
       const includeKey = handle.card.querySelector('#backupIncludeKey').checked;
+      const light = handle.card.querySelector('#backupLight').checked;
       btn.disabled = true;
       btn.textContent = '正在整理……';
       try {
@@ -1051,7 +1054,7 @@
           try { dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); }
           catch (_) { dirHandle = null; }
         }
-        const result = await buildBackupFile(includeKey);
+        const result = await buildBackupFile(includeKey, { light });
         if (dirHandle) {
           const fileHandle = await dirHandle.getFileHandle(result.filename, { create: true });
           const writable = await fileHandle.createWritable();
@@ -1076,26 +1079,49 @@
     const size = result.blob.size < 1024 * 1024
       ? `${(result.blob.size / 1024).toFixed(1)} KB`
       : `${(result.blob.size / 1024 / 1024).toFixed(1)} MB`;
+    const fileUrl = URL.createObjectURL(result.blob);
     const handle = TP.ui.sheet({
       title: '备份已生成',
       subtitle: `文件：${result.filename} · ${size}`,
       body: `<div class="form-stack">
-        <p class="form-hint">${TP.icon('folder', 14)} 点击「保存 / 分享到文件夹」后，在系统弹出的分享面板里选择「存储到文件」，即可选择手机里的任意文件夹保存。${folderUnsupported ? '<br><br>当前浏览器不支持直接选择文件夹，因此使用系统分享面板完成保存。' : ''}</p>
+        <p class="form-hint">${TP.icon('folder', 14)} 点击「保存 / 分享到文件夹」后，在系统分享面板里选择「存储到文件」，即可选择手机里的任意文件夹保存。${folderUnsupported ? '<br><br>当前浏览器不支持直接选择文件夹，因此使用系统分享面板完成保存。' : ''}</p>
+        <div id="backupFallback" hidden>
+          <p class="form-hint">如果没有弹出保存面板，请直接点下面的链接，或复制备份内容保存到备忘录 / 文件。</p>
+          <a class="btn btn-secondary" id="backupDirectLink" href="${escAttr(fileUrl)}" download="${escAttr(result.filename)}">直接打开 / 保存备份文件</a>
+          <button class="btn btn-ghost" id="backupCopyText" style="margin-top:8px">复制备份内容</button>
+        </div>
       </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-ghost" id="backupJustDownload">仅下载</button><button class="btn btn-primary" id="backupShareSave">保存 / 分享到文件夹</button>`
     });
     handle.card.querySelector('#backupShareSave').addEventListener('click', async () => {
-      const ok = await shareOrDownloadBackup(result);
-      if (ok) { handle.close(); TP.ui.toast('请选择保存位置', { type: 'success' }); }
+      const res = await shareBackupFile(result);
+      if (res.ok && res.method === 'share') {
+        handle.close();
+        TP.ui.toast('请选择保存位置', { type: 'success' });
+        return;
+      }
+      const fallback = handle.card.querySelector('#backupFallback');
+      if (fallback) fallback.hidden = false;
+      TP.ui.toast('请使用下方链接保存备份', { type: 'default', duration: 3000 });
     });
     handle.card.querySelector('#backupJustDownload').addEventListener('click', () => {
-      TP.files.downloadBlob(result.blob, result.filename);
-      handle.close();
-      TP.ui.toast('备份已开始下载', { type: 'success' });
+      const fallback = handle.card.querySelector('#backupFallback');
+      if (fallback) fallback.hidden = false;
+      TP.ui.toast('如果没有下载，请点下方链接', { type: 'default' });
     });
+    handle.card.querySelector('#backupCopyText')?.addEventListener('click', async () => {
+      try {
+        await TP.files.copyText(await result.blob.text());
+        TP.ui.toast('备份内容已复制，可粘贴到备忘录保存', { type: 'success' });
+      } catch (_) {
+        TP.ui.toast('复制失败，请长按下方链接保存', { type: 'error' });
+      }
+    });
+    const close = handle.close;
+    handle.close = () => { URL.revokeObjectURL(fileUrl); close(); };
   }
 
-  async function buildBackupFile(includeApiKey) {
+  async function buildBackupFile(includeApiKey, options = {}) {
     const storeNames = ['contacts', 'messages', 'photos', 'moments', 'letters', 'cards', 'cardGroups', 'stickers', 'divinations', 'weibo', 'worldbook', 'locks', 'music', 'netizens', 'groups'];
     const payload = {
       app: 'TartPhone',
@@ -1109,12 +1135,17 @@
       const group = groupById.get(card.groupId);
       return group ? { ...card, groupName: group.name, groupScope: group.scope, groupKind: group.kind, groupOwnerId: group.ownerId || '' } : card;
     });
-    payload.data.music = await Promise.all(payload.data.music.map(async (track) => {
-      const copy = { ...track };
-      if (copy.blob instanceof Blob) copy.dataBase64 = await TP.files.blobToDataURL(copy.blob);
-      delete copy.blob;
-      return copy;
-    }));
+    if (options.light) {
+      payload.data.music = [];
+      payload.data.backupMode = 'light-no-music';
+    } else {
+      payload.data.music = await Promise.all(payload.data.music.map(async (track) => {
+        const copy = { ...track };
+        if (copy.blob instanceof Blob) copy.dataBase64 = await TP.files.blobToDataURL(copy.blob);
+        delete copy.blob;
+        return copy;
+      }));
+    }
     const settings = JSON.parse(JSON.stringify(TP.settings));
     if (!includeApiKey && settings.api) settings.api.apiKey = '';
     payload.data.settings = settings;
@@ -1125,19 +1156,23 @@
     return { payload, blob, filename: `tart-phone-backup-${stamp}.json` };
   }
 
-  function shareOrDownloadBackup(result) {
+  async function shareBackupFile(result) {
     const file = new File([result.blob], result.filename, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      return navigator.share({ files: [file], title: 'Tart 备份', text: '选择「存储到文件」即可保存到指定文件夹' })
-        .then(() => true)
-        .catch((err) => {
-          if (err && err.name === 'AbortError') return false;
-          TP.files.downloadBlob(result.blob, result.filename);
-          return true;
-        });
+    // 不依赖 canShare：部分 iOS PWA 的 canShare 返回 false，但 share 仍可用。
+    if (navigator.share) {
+      try {
+        await navigator.share({ files: [file], title: 'Tart 备份', text: '选择「存储到文件」保存备份' });
+        return { ok: true, method: 'share' };
+      } catch (err) {
+        if (err && err.name === 'AbortError') return { ok: false, abort: true };
+      }
     }
-    TP.files.downloadBlob(result.blob, result.filename);
-    return Promise.resolve(true);
+    try {
+      TP.files.downloadBlob(result.blob, result.filename);
+      return { ok: true, method: 'download' };
+    } catch (err) {
+      return { ok: false, error: err };
+    }
   }
 
   async function saveBackupToFolder(result) {
