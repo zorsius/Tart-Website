@@ -1004,6 +1004,11 @@
               <span><strong>粘贴备份内容</strong><small>文件无法选中时，用文本方式恢复</small></span>
               ${TP.icon('chevron-right', 18)}
             </button>
+            <button class="backup-action-card" id="importBackupLocal">
+              <span class="backup-action-icon import">${TP.icon('database', 22)}</span>
+              <span><strong>从本机备份恢复</strong><small>恢复最近一次导出的备份，不需要选择文件</small></span>
+              ${TP.icon('chevron-right', 18)}
+            </button>
           </div>
           <section class="info-card">
             <h3>${TP.icon('shield', 18)} 关于备份</h3>
@@ -1024,6 +1029,7 @@
       root.querySelector('#importBackup').addEventListener('click', importBackup);
       root.querySelector('#importBackupFolder').addEventListener('click', importBackupFolder);
       root.querySelector('#importBackupPaste').addEventListener('click', importBackupPaste);
+      root.querySelector('#importBackupLocal').addEventListener('click', importBackupLocal);
     }
   };
 
@@ -1246,7 +1252,12 @@
     const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
     const d = new Date();
     const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
-    return { payload, blob, filename: `tart-phone-backup-${stamp}.txt` };
+    const filename = `tart-phone-backup-${stamp}.txt`;
+    // 同时在 App 内部保留最近一次备份，文件选择器失效时仍可恢复。
+    if (blob.size < 10 * 1024 * 1024) {
+      try { await TP.db.setMeta('lastBackup', { filename, createdAt: Date.now(), blob }); } catch (_) {}
+    }
+    return { payload, blob, filename };
   }
 
   async function shareBackupFile(result) {
@@ -1290,6 +1301,24 @@
     }
     TP.files.downloadBlob(result.blob, result.filename);
     return result.payload;
+  }
+
+  async function importBackupLocal() {
+    let saved = null;
+    try { saved = await TP.db.getMeta('lastBackup', null); } catch (_) {}
+    if (!saved || !saved.blob) {
+      TP.ui.toast('还没有本机备份，请先导出一次备份', { type: 'error', duration: 4000 });
+      return;
+    }
+    let parsed;
+    try {
+      const text = await saved.blob.text();
+      parsed = JSON.parse(text.replace(/^\uFEFF/, ''));
+    } catch (_) {
+      TP.ui.toast('本机备份已损坏，请重新导出', { type: 'error' });
+      return;
+    }
+    await importBackup(parsed);
   }
 
   function importBackupPaste() {
