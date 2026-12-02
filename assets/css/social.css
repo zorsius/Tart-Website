@@ -198,3 +198,7 @@
 .moment-avatar .avatar { border-radius: 8px !important; }
 .moment-text { font-size: 13px; line-height: 1.55; }
 .moment-social { justify-content: flex-end; }
+/* independent forum names, reposts, comment replies */
+.tw-repost-note { display: flex; align-items: center; gap: 4px; margin-bottom: 5px; font-size: 8.5px; color: var(--text-3); }
+.comment-reply-to { font-style: normal; font-size: 8px; color: var(--text-3); }
+.comment-reply-btn { margin-top: 2px; padding: 0; font-size: 8px; color: var(--accent); background: none; }

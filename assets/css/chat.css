@@ -734,3 +734,9 @@ html.keyboard-open .chat-scroll { overscroll-behavior: contain; }
 .lock-banner-btn.request { background: rgba(127,127,140,0.14); color: var(--text); }
 .lock-banner-btn.request:disabled { opacity: 0.45; }
 .lock-request-note { display: block; margin-top: 2px; color: var(--text-3); }
+/* phone check per-action consent switches */
+.permission-list .permission-sub { margin-left: 22px; opacity: 0.9; }
+.permission-list .permission-sub strong { font-size: 9px; }
+/* role add request actions */
+.system-inline-actions { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; }
+.system-inline-btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--text-2); }
