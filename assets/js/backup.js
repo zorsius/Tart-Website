@@ -306,6 +306,7 @@
       };
     },
     mount(root) {
+      try { TP.announcement?.dismiss?.(); } catch (_) {}
       root.querySelector('#textExportBtn').addEventListener('click', openExportSheet);
       root.querySelector('#textImportBtn').addEventListener('click', openImportSheet);
     }

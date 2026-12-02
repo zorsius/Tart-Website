@@ -45,6 +45,81 @@
     await TP.db.setMeta('characterEmojiV2', true);
   }
 
+  async function cleanupChatHistory() {
+    const messages = await TP.db.all('messages');
+    if (!messages.length) { TP.ui.toast('没有聊天记录可以清理', { type: 'default' }); return; }
+    const ok = await TP.ui.dialog({ title: '清空所有角色聊天记录？', message: `将删除 ${messages.length} 条聊天与群聊消息。角色、字卡、朋友圈、论坛、信件不会被删除。`, confirmText: '清空聊天记录', danger: true });
+    if (!ok) return;
+    await TP.db.clear('messages');
+    TP.ui.toast('聊天记录已清空', { type: 'success' });
+    TP.router.refresh();
+  }
+
+  async function cleanupInvalidCards() {
+    const cards = await TP.db.all('cards');
+    const invalid = cards.filter(card => {
+      if (card.kind !== 'sticker' && card.kind !== 'avatar') return false;
+      const src = card.dataUrl;
+      return !src || typeof src !== 'string' || !src.startsWith('data:image');
+    });
+    if (!invalid.length) { TP.ui.toast('没有发现无效的图片字卡', { type: 'success' }); return; }
+    const ok = await TP.ui.dialog({ title: '清理无效字卡？', message: `发现 ${invalid.length} 张图片已丢失的表情包 / 头像 / 贴纸卡。清理后角色不会再抽到这些灰卡。`, confirmText: '清理', danger: true });
+    if (!ok) return;
+    for (const card of invalid) await TP.db.remove('cards', card.id);
+    TP.ui.toast(`已清理 ${invalid.length} 张无效图片字卡`, { type: 'success' });
+    TP.router.refresh();
+  }
+
+  async function cleanupOrphanImages() {
+    const [stickers, cards, messages, contacts] = await Promise.all([
+      TP.db.all('stickers'), TP.db.all('cards'), TP.db.all('messages'), TP.db.all('contacts')
+    ]);
+    const refs = new Set();
+    const add = value => { if (typeof value === 'string' && value) refs.add(value); };
+    for (const card of cards) add(card.dataUrl);
+    for (const message of messages) { add(message.imageUrl); add(message.stickerUrl); }
+    for (const contact of contacts) { add(contact.avatar); add(contact.chatBg); }
+    add(TP.settings.wallpaper); add(TP.settings.lockWallpaper);
+    const orphans = stickers.filter(item => item.dataUrl && !refs.has(item.dataUrl));
+    if (!orphans.length) { TP.ui.toast('没有发现孤立图片', { type: 'success' }); return; }
+    const bytes = orphans.reduce((sum, item) => sum + (item.dataUrl?.length || 0), 0);
+    const ok = await TP.ui.dialog({ title: '清理孤立图片？', message: `发现 ${orphans.length} 个已没有卡片、消息或设置引用的图片数据，约 ${TP.util.bytes(bytes)}。清理后无法恢复。`, confirmText: '清理', danger: true });
+    if (!ok) return;
+    for (const item of orphans) await TP.db.remove('stickers', item.id);
+    TP.ui.toast(`已清理 ${orphans.length} 个孤立图片，释放约 ${TP.util.bytes(bytes)}`, { type: 'success' });
+    TP.router.refresh();
+  }
+
+  async function cleanupTranslations() {
+    const messages = await TP.db.all('messages');
+    const hits = messages.filter(m => m.meta?.translation || m.meta?.translatedAt);
+    if (!hits.length) { TP.ui.toast('没有 AI 翻译缓存', { type: 'default' }); return; }
+    const ok = await TP.ui.dialog({ title: '清理 AI 翻译缓存？', message: `将清除 ${hits.length} 条消息的翻译结果，原文和聊天记录不会删除。`, confirmText: '清理缓存', danger: true });
+    if (!ok) return;
+    for (const message of hits) {
+      delete message.meta.translation;
+      delete message.meta.translatedAt;
+      await TP.db.put('messages', message);
+    }
+    TP.ui.toast(`已清理 ${hits.length} 条翻译缓存`, { type: 'success' });
+    TP.router.refresh();
+  }
+
+  async function resetChatBeautify() {
+    const ok = await TP.ui.dialog({ title: '重置所有美化？', message: '所有角色的聊天气泡 CSS、聊天背景和自定义 CSS 会恢复初始状态。角色、聊天记录、字卡、朋友圈和论坛内容不会删除。', confirmText: '重置美化', danger: true });
+    if (!ok) return;
+    const contacts = await TP.db.all('contacts');
+    for (const contact of contacts) {
+      let changed = false;
+      if (contact.chatBg) { delete contact.chatBg; changed = true; }
+      if (contact.bubbleCss) { delete contact.bubbleCss; changed = true; }
+      if (changed) await TP.db.put('contacts', contact);
+    }
+    await TP.theme.updateSettings({ customCss: '' });
+    TP.ui.toast('所有聊天美化已恢复初始状态', { type: 'success' });
+    TP.router.refresh();
+  }
+
   function row({ label, sub = '', icon, color = 'gray', value = '', right = '', attrs = '', chevron = true, danger = false }) {
     return `<button class="setting-row ${danger ? 'is-danger' : ''}" ${attrs}>
       ${icon ? iconTile(icon, color) : ''}
@@ -939,6 +1014,17 @@
           </section>
 
           <section class="setting-group danger-zone">
+            <h2 class="group-title">空间清理</h2>
+            <div class="list-group">
+              ${row({ label: '清空角色聊天记录', sub: '删除全部聊天与群聊消息，不删除角色和字卡', icon: 'message', color: 'rose', attrs: 'data-cleanup="chat"', danger: true })}
+              ${row({ label: '清理无效字卡', sub: '清理图片已丢失的表情包 / 头像 / 贴纸卡', icon: 'cards', color: 'rose', attrs: 'data-cleanup="cards"' })}
+              ${row({ label: '清理孤立图片', sub: '清理没有卡片、消息或设置引用的图片数据', icon: 'photos', color: 'rose', attrs: 'data-cleanup="images"' })}
+              ${row({ label: '清理 AI 翻译缓存', sub: '清空所有消息的翻译结果，释放存储空间', icon: 'globe', color: 'blue', attrs: 'data-cleanup="translations"' })}
+              ${row({ label: '重置所有美化', sub: '恢复聊天气泡、背景和自定义 CSS，不删除内容', icon: 'sparkles', color: 'violet', attrs: 'data-cleanup="beautify"' })}
+            </div>
+          </section>
+
+          <section class="setting-group danger-zone">
             <h2 class="group-title">危险操作</h2>
             <div class="list-group">
               ${row({ label: '清空所有数据', sub: '不可撤销；系统 emoji 字卡会保留', icon: 'trash', color: 'rose', attrs: 'data-action="clear-all"', danger: true })}
@@ -959,6 +1045,11 @@
         } catch (_) { TP.ui.toast('当前浏览器不支持申请持久存储', { type: 'error' }); }
       });
       root.querySelectorAll('[data-nav="backup"]').forEach(el => el.addEventListener('click', () => TP.router.go({ name: 'backup', params: {} })));
+      const cleanupActions = { chat: cleanupChatHistory, cards: cleanupInvalidCards, images: cleanupOrphanImages, translations: cleanupTranslations, beautify: resetChatBeautify };
+      root.querySelectorAll('[data-cleanup]').forEach(el => el.addEventListener('click', () => {
+        const action = cleanupActions[el.dataset.cleanup];
+        if (action) action();
+      }));
       root.querySelector('[data-action="clear-all"]').addEventListener('click', async () => {
         const ok = await TP.ui.dialog({ title: '清空所有数据？', message: '聊天、角色、信件、照片、音乐、自建字卡与动态都会被永久删除；系统自带的 emoji 字卡会保留。建议先导出备份。', confirmText: '继续', danger: true });
         if (!ok) return;
