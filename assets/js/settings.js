@@ -1027,7 +1027,7 @@
       subtitle: '备份文件只保存在你的设备上。',
       body: `<div class="form-stack">
         <label class="check-row"><input type="checkbox" id="backupIncludeKey"><span><strong>包含 API 密钥</strong><small>方便换设备后直接使用，但请妥善保管备份文件。</small></span></label>
-        <label class="check-row"><input type="checkbox" id="backupToFolder"><span><strong>导出到指定文件夹</strong><small>支持 Chrome / Edge；Safari 会回退为下载文件。</small></span></label>
+        <label class="check-row"><input type="checkbox" id="backupToFolder"><span><strong>导出到指定文件夹</strong><small>电脑 Chrome / Edge 可直接选文件夹；手机通过系统分享面板保存到文件夹。</small></span></label>
         <div class="backup-stats" id="backupStats">正在统计……</div>
       </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="doExport">生成并导出</button>`
@@ -1040,21 +1040,29 @@
     });
     handle.card.querySelector('#doExport').addEventListener('click', async (e) => {
       const btn = e.currentTarget;
+      const wantFolder = handle.card.querySelector('#backupToFolder').checked;
+      const includeKey = handle.card.querySelector('#backupIncludeKey').checked;
       btn.disabled = true;
       btn.textContent = '正在整理……';
       try {
+        // 先选文件夹，保留浏览器的用户手势。
         let dirHandle = null;
-        if (handle.card.querySelector('#backupToFolder').checked) {
-          if (typeof window.showDirectoryPicker !== 'function') {
-            TP.ui.toast('当前浏览器不支持选择文件夹，将改为下载文件', { type: 'default' });
-          } else {
-            try { dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); }
-            catch (_) { return; }
-          }
+        if (wantFolder && typeof window.showDirectoryPicker === 'function') {
+          try { dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); }
+          catch (_) { dirHandle = null; }
         }
-        await exportAllData(handle.card.querySelector('#backupIncludeKey').checked, dirHandle);
+        const result = await buildBackupFile(includeKey);
+        if (dirHandle) {
+          const fileHandle = await dirHandle.getFileHandle(result.filename, { create: true });
+          const writable = await fileHandle.createWritable();
+          await writable.write(result.blob);
+          await writable.close();
+          handle.close();
+          TP.ui.toast('备份已保存到所选文件夹', { type: 'success' });
+          return;
+        }
         handle.close();
-        TP.ui.toast(dirHandle ? '备份已保存到所选文件夹' : '备份已开始下载', { type: 'success' });
+        openBackupSaveSheet(result, wantFolder && typeof window.showDirectoryPicker !== 'function');
       } catch (err) {
         console.error(err);
         TP.ui.toast(err.message || '导出失败', { type: 'error' });
@@ -1064,7 +1072,30 @@
     });
   }
 
-  async function exportAllData(includeApiKey, dirHandle = null) {
+  function openBackupSaveSheet(result, folderUnsupported = false) {
+    const size = result.blob.size < 1024 * 1024
+      ? `${(result.blob.size / 1024).toFixed(1)} KB`
+      : `${(result.blob.size / 1024 / 1024).toFixed(1)} MB`;
+    const handle = TP.ui.sheet({
+      title: '备份已生成',
+      subtitle: `文件：${result.filename} · ${size}`,
+      body: `<div class="form-stack">
+        <p class="form-hint">${TP.icon('folder', 14)} 点击「保存 / 分享到文件夹」后，在系统弹出的分享面板里选择「存储到文件」，即可选择手机里的任意文件夹保存。${folderUnsupported ? '<br><br>当前浏览器不支持直接选择文件夹，因此使用系统分享面板完成保存。' : ''}</p>
+      </div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-ghost" id="backupJustDownload">仅下载</button><button class="btn btn-primary" id="backupShareSave">保存 / 分享到文件夹</button>`
+    });
+    handle.card.querySelector('#backupShareSave').addEventListener('click', async () => {
+      const ok = await shareOrDownloadBackup(result);
+      if (ok) { handle.close(); TP.ui.toast('请选择保存位置', { type: 'success' }); }
+    });
+    handle.card.querySelector('#backupJustDownload').addEventListener('click', () => {
+      TP.files.downloadBlob(result.blob, result.filename);
+      handle.close();
+      TP.ui.toast('备份已开始下载', { type: 'success' });
+    });
+  }
+
+  async function buildBackupFile(includeApiKey) {
     const storeNames = ['contacts', 'messages', 'photos', 'moments', 'letters', 'cards', 'cardGroups', 'stickers', 'divinations', 'weibo', 'worldbook', 'locks', 'music', 'netizens', 'groups'];
     const payload = {
       app: 'TartPhone',
@@ -1080,9 +1111,7 @@
     });
     payload.data.music = await Promise.all(payload.data.music.map(async (track) => {
       const copy = { ...track };
-      if (copy.blob instanceof Blob) {
-        copy.dataBase64 = await TP.files.blobToDataURL(copy.blob);
-      }
+      if (copy.blob instanceof Blob) copy.dataBase64 = await TP.files.blobToDataURL(copy.blob);
       delete copy.blob;
       return copy;
     }));
@@ -1093,33 +1122,77 @@
     const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
     const d = new Date();
     const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
-    const filename = `tart-phone-backup-${stamp}.json`;
-    if (dirHandle) {
-      const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
-      const writable = await fileHandle.createWritable();
-      await writable.write(blob);
-      await writable.close();
-      return payload;
+    return { payload, blob, filename: `tart-phone-backup-${stamp}.json` };
+  }
+
+  function shareOrDownloadBackup(result) {
+    const file = new File([result.blob], result.filename, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      return navigator.share({ files: [file], title: 'Tart 备份', text: '选择「存储到文件」即可保存到指定文件夹' })
+        .then(() => true)
+        .catch((err) => {
+          if (err && err.name === 'AbortError') return false;
+          TP.files.downloadBlob(result.blob, result.filename);
+          return true;
+        });
     }
-    TP.files.downloadBlob(blob, filename);
-    return payload;
+    TP.files.downloadBlob(result.blob, result.filename);
+    return Promise.resolve(true);
+  }
+
+  async function saveBackupToFolder(result) {
+    if (typeof window.showDirectoryPicker !== 'function') return false;
+    let dir;
+    try { dir = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (_) { return false; }
+    const fileHandle = await dir.getFileHandle(result.filename, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(result.blob);
+    await writable.close();
+    return true;
+  }
+
+  async function exportAllData(includeApiKey, dirHandle = null) {
+    const result = await buildBackupFile(includeApiKey);
+    if (dirHandle) {
+      const fileHandle = await dirHandle.getFileHandle(result.filename, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(result.blob);
+      await writable.close();
+      return result.payload;
+    }
+    TP.files.downloadBlob(result.blob, result.filename);
+    return result.payload;
   }
 
   async function importBackupFolder() {
-    if (typeof window.showDirectoryPicker !== 'function') {
-      TP.ui.toast('当前浏览器不支持选择文件夹，请使用「导入备份」选择文件', { type: 'error' });
-      return importBackup();
-    }
-    let dir;
-    try { dir = await window.showDirectoryPicker({ mode: 'read' }); } catch (_) { return; }
-    const candidates = [];
-    try {
-      for await (const entry of dir.values()) {
-        if (entry.kind === 'file' && /\.json$/i.test(entry.name)) candidates.push(entry);
+    let candidates = [];
+    if (typeof window.showDirectoryPicker === 'function') {
+      let dir;
+      try { dir = await window.showDirectoryPicker({ mode: 'read' }); } catch (_) { return; }
+      try {
+        for await (const entry of dir.values()) {
+          if (entry.kind === 'file' && /\.json$/i.test(entry.name)) candidates.push(entry);
+        }
+      } catch (err) {
+        TP.ui.toast(err.message || '无法读取文件夹', { type: 'error' });
+        return;
       }
-    } catch (err) {
-      TP.ui.toast(err.message || '无法读取文件夹', { type: 'error' });
-      return;
+    } else {
+      // 手机浏览器 / Safari 的文件夹选择回退：使用 webkitdirectory 文件输入。
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.multiple = true;
+      input.accept = '.json,application/json';
+      input.setAttribute('webkitdirectory', '');
+      input.style.cssText = 'position:fixed;left:-9999px;opacity:0';
+      document.body.appendChild(input);
+      const files = await new Promise((resolve) => {
+        input.addEventListener('change', () => resolve(Array.from(input.files || [])), { once: true });
+        input.click();
+        setTimeout(() => resolve([]), 120000);
+      });
+      input.remove();
+      candidates = files.filter(file => /\.json$/i.test(file.name));
     }
     if (!candidates.length) { TP.ui.toast('文件夹里没有 .json 备份文件', { type: 'error' }); return; }
     let entry = candidates[0];
@@ -1132,7 +1205,8 @@
       if (!entry) return;
     }
     try {
-      const text = await (await entry.getFile()).text();
+      const file = typeof entry.getFile === 'function' ? await entry.getFile() : entry;
+      const text = await file.text();
       await importBackup(JSON.parse(text));
     } catch (err) {
       TP.ui.toast('无法读取这个备份文件', { type: 'error' });
