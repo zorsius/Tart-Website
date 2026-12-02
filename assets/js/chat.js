@@ -844,7 +844,9 @@
   }
 
   function forceBubbleCss(css) {
-    const scoped = String(css || '').replace(/([^{}]+)\{/g, (match, selector) => {
+    let source = String(css || '').trim();
+    if (source && !source.includes('{')) source = `.bubble { ${source} }`;
+    const scoped = source.replace(/([^{}]+)\{/g, (match, selector) => {
       const sel = selector.trim();
       if (!sel || sel.startsWith('@') || sel.includes('#chatMessages')) return match;
       const parts = sel.split(',').map(part => `#chatMessages ${part.trim()}`).join(', ');
@@ -2303,11 +2305,12 @@
           subtitle: `只作用于与 ${contact.name} 的聊天；用户和角色的气泡都会应用这段 CSS。`,
           body: `<div class="form-stack">
             <label class="field"><span>CSS 指令</span><textarea id="bubbleCssInput" rows="10" spellcheck="false" placeholder="/* 例如：\n.bubble { border-radius: 16px; }\n.msg-row.mine .bubble { background: #95ec69; color: #111; }\n.msg-row.theirs .bubble { background: #ffffff; }\n*/">${esc(current)}</textarea></label>
-            <p class="form-hint">${TP.icon('shield', 14)} 留空并保存即可恢复默认微信气泡。CSS 只保存在本机。</p>
+            <p class="form-hint">${TP.icon('shield', 14)} 留空并保存即可恢复默认微信气泡。也可以只粘贴属性，例如 border-radius: 18px; background: #fff;。CSS 只保存在本机。</p>
             <div class="bubble-css-preview">
               <span class="bubble bc-preview-role">对方气泡</span>
               <span class="bubble bc-preview-me">我的气泡</span>
             </div>
+            <style id="bubbleCssPreviewStyle"></style>
           </div>`,
           footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-ghost danger-text" id="clearBubbleCss">清除 CSS</button><button class="btn btn-primary" id="saveBubbleCss">保存并应用</button>`
         });
@@ -2319,6 +2322,13 @@
           TP.ui.toast(value.trim() ? '自定义气泡已应用' : '已恢复默认微信气泡', { type: 'success' });
           TP.router.refresh();
         };
+        const previewStyle = handle.card.querySelector('#bubbleCssPreviewStyle');
+        const syncPreview = () => {
+          const value = handle.card.querySelector('#bubbleCssInput').value;
+          previewStyle.textContent = forceBubbleCss(value).replace(/#chatMessages/g, '.bubble-css-preview');
+        };
+        handle.card.querySelector('#bubbleCssInput').addEventListener('input', syncPreview);
+        syncPreview();
         handle.card.querySelector('#saveBubbleCss').addEventListener('click', () => save(handle.card.querySelector('#bubbleCssInput').value));
         handle.card.querySelector('#clearBubbleCss').addEventListener('click', () => save(''));
       }

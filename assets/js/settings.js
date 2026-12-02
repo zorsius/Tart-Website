@@ -106,7 +106,7 @@
   }
 
   async function resetChatBeautify() {
-    const ok = await TP.ui.dialog({ title: '重置所有美化？', message: '所有角色的聊天气泡 CSS、聊天背景和自定义 CSS 会恢复初始状态。角色、聊天记录、字卡、朋友圈和论坛内容不会删除。', confirmText: '重置美化', danger: true });
+    const ok = await TP.ui.dialog({ title: '重置所有美化？', message: '所有角色的聊天气泡 CSS 和聊天背景会恢复初始状态。角色、聊天记录、字卡、朋友圈和论坛内容不会删除。', confirmText: '重置美化', danger: true });
     if (!ok) return;
     const contacts = await TP.db.all('contacts');
     for (const contact of contacts) {
@@ -115,7 +115,6 @@
       if (contact.bubbleCss) { delete contact.bubbleCss; changed = true; }
       if (changed) await TP.db.put('contacts', contact);
     }
-    await TP.theme.updateSettings({ customCss: '' });
     TP.ui.toast('所有聊天美化已恢复初始状态', { type: 'success' });
     TP.router.refresh();
   }
