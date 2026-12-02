@@ -1030,6 +1030,7 @@
         <label class="check-row"><input type="checkbox" id="backupIncludeKey"><span><strong>包含 API 密钥</strong><small>方便换设备后直接使用，但请妥善保管备份文件。</small></span></label>
         <label class="check-row"><input type="checkbox" id="backupToFolder"><span><strong>导出到指定文件夹</strong><small>电脑 Chrome / Edge 可直接选文件夹；手机通过系统分享面板保存到文件夹。</small></span></label>
         <label class="check-row"><input type="checkbox" id="backupLight" checked><span><strong>轻量备份（不含音乐）</strong><small>音乐会让备份涨到几百 MB 并导致手机内存不足，因此备份默认不包含音乐；文字、角色、聊天、照片、字卡和设置都会保留。</small></span></label>
+        <label class="check-row"><input type="checkbox" id="backupNoPhotos" ${isMobile ? 'checked' : ''}><span><strong>不含相册照片（手机推荐）</strong><small>相册照片常常有几百 MB。勾选后备份只含聊天、角色、字卡、朋友圈、论坛和设置；恢复时本机现有相册不会被清空。</small></span></label>
         <div class="backup-stats" id="backupStats">正在统计……</div>
       </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="doExport">生成并导出</button>`
@@ -1043,6 +1044,7 @@
       const wantFolder = handle.card.querySelector('#backupToFolder').checked;
       const includeKey = handle.card.querySelector('#backupIncludeKey').checked;
       const light = handle.card.querySelector('#backupLight').checked;
+      const noPhotos = handle.card.querySelector('#backupNoPhotos').checked;
       btn.disabled = true;
       btn.textContent = '正在整理……';
       try {
@@ -1051,7 +1053,7 @@
           try { dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); }
           catch (_) { dirHandle = null; }
         }
-        const result = await buildBackupFile(includeKey, { light });
+        const result = await buildBackupFile(includeKey, { light, noPhotos });
         if (dirHandle) {
           const fileHandle = await dirHandle.getFileHandle(result.filename, { create: true });
           const writable = await fileHandle.createWritable();
@@ -1119,7 +1121,8 @@
   }
 
   async function buildBackupFile(includeApiKey, options = {}) {
-    const storeNames = ['contacts', 'messages', 'photos', 'moments', 'letters', 'cards', 'cardGroups', 'stickers', 'divinations', 'weibo', 'worldbook', 'locks', 'music', 'netizens', 'groups'];
+    let storeNames = ['contacts', 'messages', 'photos', 'moments', 'letters', 'cards', 'cardGroups', 'stickers', 'divinations', 'weibo', 'worldbook', 'locks', 'music', 'netizens', 'groups'];
+    if (options.noPhotos) storeNames = storeNames.filter(name => name !== 'photos');
     const payload = {
       app: 'TartPhone',
       version: 1,
@@ -1134,7 +1137,8 @@
     });
     // 轻量备份：不把音乐 Blob 转 base64，避免几百 MB 字符串撑爆手机内存。
     payload.data.music = [];
-    payload.data.backupMode = 'light-no-music';
+    if (options.noPhotos) payload.data.photos = [];
+    payload.data.backupMode = options.noPhotos ? 'light-no-music-no-photos' : 'light-no-music';
     const settings = JSON.parse(JSON.stringify(TP.settings));
     if (!includeApiKey && settings.api) settings.api.apiKey = '';
     payload.data.settings = settings;
@@ -1230,6 +1234,10 @@
     }
     try {
       const file = typeof entry.getFile === 'function' ? await entry.getFile() : entry;
+      if (file.size > 80 * 1024 * 1024) {
+        TP.ui.toast(`这个备份有 ${(file.size / 1024 / 1024).toFixed(0)} MB，手机无法读取。请改用刚导出的轻量备份（通常几 MB）`, { type: 'error', duration: 6000 });
+        return;
+      }
       const text = await file.text();
       let data;
       try {
@@ -1253,6 +1261,10 @@
         TP.ui.toast('备份文件仅支持 .json 格式', { type: 'error' });
         return;
       }
+      if (files[0].size > 80 * 1024 * 1024) {
+        TP.ui.toast(`这个备份有 ${(files[0].size / 1024 / 1024).toFixed(0)} MB，手机无法读取。请改用刚导出的轻量备份（通常几 MB）`, { type: 'error', duration: 6000 });
+        return;
+      }
       try {
         const file = files[0];
         const text = await file.text();
@@ -1271,10 +1283,13 @@
       TP.ui.toast('这不是 Tart 的备份文件', { type: 'error' });
       return;
     }
-    if (parsed.data.backupMode === 'light-no-music') {
+    if (parsed.data.backupMode === 'light-no-music' || parsed.data.backupMode === 'light-no-music-no-photos') {
+      const noPhotos = parsed.data.backupMode === 'light-no-music-no-photos';
       const okLight = await TP.ui.dialog({
         title: '这是轻量备份',
-        message: '这份备份不包含音乐文件，恢复后音乐库会为空，其他内容都会恢复。',
+        message: noPhotos
+          ? '这份备份不包含音乐和相册照片。恢复后聊天、角色、字卡、朋友圈、论坛和设置会覆盖，本机现有音乐与相册会保留。'
+          : '这份备份不包含音乐文件，恢复后音乐库会保留本机现有内容，其他内容都会恢复。',
         confirmText: '继续恢复'
       });
       if (!okLight) return;
@@ -1289,9 +1304,14 @@
     if (!ok) return;
     const loading = TP.ui.modal(`<div class="loading-block"><span class="spinner"></span><h3>正在恢复字卡世界</h3><p>请不要关闭页面……</p></div>`, { type: 'center', dismissible: false });
     try {
-      const storesToClear = ['contacts', 'messages', 'photos', 'music', 'moments', 'letters', 'cards', 'cardGroups', 'stickers', 'divinations', 'weibo', 'worldbook', 'locks', 'netizens', 'groups'];
+      const skippedStores = new Set();
+      if (parsed.data.backupMode?.includes('light-no-music')) skippedStores.add('music');
+      if (parsed.data.backupMode?.includes('no-photos')) skippedStores.add('photos');
+      const allStores = ['contacts', 'messages', 'photos', 'music', 'moments', 'letters', 'cards', 'cardGroups', 'stickers', 'divinations', 'weibo', 'worldbook', 'locks', 'netizens', 'groups'];
+      const storesToClear = allStores.filter(name => !skippedStores.has(name));
       for (const name of storesToClear) await TP.db.clear(name);
-      for (const name of storesToClear) {
+      for (const name of allStores) {
+        if (skippedStores.has(name)) continue;
         let rows = parsed.data[name] || [];
         if (name === 'music') {
           rows = rows.map(track => {
