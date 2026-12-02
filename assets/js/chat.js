@@ -360,13 +360,22 @@
       if (!state.lastRoleCall[contact.id] || Date.now() - state.lastRoleCall[contact.id] > callCooldown) {
         if (Math.random() * 100 < clamp(b.callVoiceChance ?? 15, 10, 20)) {
           state.lastRoleCall[contact.id] = Date.now();
-          await sleep(randomInt(700, 1400));
+          // 先正常回复这条消息，再打来电话，避免用户最后一条消息没有字卡回应。
+          emitTyping(contact.id, true);
+          await sleep(randomInt(350, 700));
+          emitTyping(contact.id, false);
+          await createRoleMessage(contact, cardPayload(pick(pool)));
+          await sleep(randomInt(500, 900));
           openIncomingCall(contact, false);
           return;
         }
         if (Math.random() * 100 < clamp(b.callVideoChance ?? 15, 10, 20)) {
           state.lastRoleCall[contact.id] = Date.now();
-          await sleep(randomInt(700, 1400));
+          emitTyping(contact.id, true);
+          await sleep(randomInt(350, 700));
+          emitTyping(contact.id, false);
+          await createRoleMessage(contact, cardPayload(pick(pool)));
+          await sleep(randomInt(500, 900));
           openIncomingCall(contact, true);
           return;
         }
@@ -1259,6 +1268,7 @@
           <div class="chat-panel plus-panel" id="plusPanel" hidden>
             <div class="plus-grid">
               <button data-plus-action="photo"><span class="plus-icon">${TP.icon('photo', 23)}</span>相册照片</button>
+              <button data-plus-action="nudge"><span class="plus-icon">${TP.icon('message', 23)}</span>让 TA 发一条</button>
               <button data-plus-action="pat"><span class="plus-icon">${TP.icon('hand', 23)}</span>拍一拍</button>
               <button data-plus-action="survey"><span class="plus-icon">${TP.icon('survey', 23)}</span>问卷调查</button>
               <button data-plus-action="phone"><span class="plus-icon">${TP.icon('shield', 23)}</span>查手机</button>
@@ -1663,6 +1673,7 @@
           closePanels();
           const action = btn.dataset.plusAction;
           if (action === 'photo') sendImages();
+          if (action === 'nudge') sendNudge();
           if (action === 'pat') openPatPicker();
           if (action === 'survey') openSurvey();
           if (action === 'phone') runPhoneCheckFromUI();
@@ -1672,6 +1683,26 @@
           if (action === 'bubblecss') openBubbleCss();
         });
       });
+
+      async function sendNudge() {
+        if (locked) { TP.ui.toast('聊天已被锁定，暂时无法发送', { type: 'error' }); return; }
+        const activeLock = await isChatLocked(contact.id);
+        if (activeLock) { TP.ui.toast(`这段聊天已被${activeLock.requesterName || '对方'}锁定`, { type: 'error' }); return; }
+        emitReplying(contact.id, true);
+        try {
+          emitTyping(contact.id, true);
+          await sleep(randomInt(450, 900));
+          emitTyping(contact.id, false);
+          const message = await TP.chatEngine.addRoleCard(contact.id);
+          if (!message) TP.ui.toast('字卡库里还没有可发送的字卡', { type: 'error' });
+          else scrollToBottom('smooth');
+        } catch (err) {
+          TP.ui.toast(err.message || '发送失败', { type: 'error' });
+        } finally {
+          emitTyping(contact.id, false);
+          emitReplying(contact.id, false);
+        }
+      }
 
       async function runPhoneCheckFromUI() {
         const fresh = await TP.db.get('contacts', contact.id);
