@@ -202,3 +202,16 @@
 .tw-repost-note { display: flex; align-items: center; gap: 4px; margin-bottom: 5px; font-size: 8.5px; color: var(--text-3); }
 .comment-reply-to { font-style: normal; font-size: 8px; color: var(--text-3); }
 .comment-reply-btn { margin-top: 2px; padding: 0; font-size: 8px; color: var(--accent); background: none; }
+/* Twitter-style repost and moment profile */
+.tw-repost-quote { display: block; width: 100%; margin-top: 8px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--bg-elev); text-align: left; }
+.tw-repost-quote span { display: block; font-size: 8.5px; color: var(--accent); margin-bottom: 4px; }
+.tw-repost-quote p { font-size: 11px; line-height: 1.6; color: var(--text-2); margin: 0; white-space: pre-wrap; }
+.tw-repost-quote.preview { margin-top: 2px; }
+.moment-author-link { text-align: left; }
+.moment-profile-cover { position: relative; height: 230px; margin: 0 0 14px; background-size: cover; background-position: center; }
+.moment-profile-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.05), rgba(0,0,0,0.42)); }
+.moment-profile-person { position: absolute; left: 18px; right: 18px; bottom: 16px; display: flex; align-items: center; gap: 12px; color: #fff; }
+.moment-profile-person h1 { font-size: 22px; font-family: var(--font-serif); margin: 0; }
+.moment-profile-person p { font-size: 9px; opacity: 0.7; margin-top: 3px; }
+.moment-card-edit { position: absolute; right: 16px; top: 14px; display: flex; align-items: center; gap: 4px; padding: 6px 11px; border-radius: 999px; background: rgba(0,0,0,0.34); color: #fff; font-size: 8.5px; backdrop-filter: blur(12px); }
+.moment-profile-feed { display: flex; flex-direction: column; gap: 12px; padding: 0 14px; }
