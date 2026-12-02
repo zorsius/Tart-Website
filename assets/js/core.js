@@ -21,7 +21,6 @@
     forumIntervalMax: 60,
     wallpaper: null,
     lockWallpaper: null,
-    customCss: '',
     user: {
       name: '',
       bio: '',
@@ -294,13 +293,8 @@
       root.style.removeProperty('--wallpaper-image');
       root.classList.remove('has-custom-wallpaper');
     }
-    let styleTag = document.getElementById('customUserCss');
-    if (!styleTag) {
-      styleTag = document.createElement('style');
-      styleTag.id = 'customUserCss';
-      document.head.appendChild(styleTag);
-    }
-    styleTag.textContent = TP.settings.customCss || '';
+    const oldStyle = document.getElementById('customUserCss');
+    if (oldStyle) oldStyle.remove();
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', mode === 'dark' ? '#0a0b10' : '#eceef5');
   }

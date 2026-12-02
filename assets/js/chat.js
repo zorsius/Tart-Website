@@ -843,6 +843,20 @@
     return message.text || '';
   }
 
+  function forceBubbleCss(css) {
+    const scoped = String(css || '').replace(/([^{}]+)\{/g, (match, selector) => {
+      const sel = selector.trim();
+      if (!sel || sel.startsWith('@') || sel.includes('#chatMessages')) return match;
+      const parts = sel.split(',').map(part => `#chatMessages ${part.trim()}`).join(', ');
+      return `${parts} {`;
+    });
+    return scoped.replace(/([a-zA-Z-]+)\s*:\s*([^;{}]+)(;|(?=}))/g, (match, prop, value, end) => {
+      const val = value.trim();
+      if (!val || /!important/i.test(val)) return match;
+      return `${prop}: ${val} !important${end === ';' ? ';' : ''}`;
+    });
+  }
+
   function quoteHTML(quote) {
     if (!quote) return '';
     return `<div class="bubble-quote"><span>${quote.sender === 'user' ? '你' : esc(quote.name || 'TA')}：</span>${esc(quote.text || '[消息]')}</div>`;
@@ -1288,7 +1302,7 @@
         <span class="empty-tip">说第一句话吧</span>
       </div>`;
       const customBubbleStyle = contact.bubbleCss
-        ? `<style id="chatBubbleCustomCss">${String(contact.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>`
+        ? `<style id="chatBubbleCustomCss">${forceBubbleCss(contact.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>`
         : '';
       const html = `<div class="app-view chat-view ${locked ? 'chat-locked' : ''}" ${customBg}>
         ${customBubbleStyle}
@@ -2291,8 +2305,8 @@
             <label class="field"><span>CSS 指令</span><textarea id="bubbleCssInput" rows="10" spellcheck="false" placeholder="/* 例如：\n.bubble { border-radius: 16px; }\n.msg-row.mine .bubble { background: #95ec69; color: #111; }\n.msg-row.theirs .bubble { background: #ffffff; }\n*/">${esc(current)}</textarea></label>
             <p class="form-hint">${TP.icon('shield', 14)} 留空并保存即可恢复默认微信气泡。CSS 只保存在本机。</p>
             <div class="bubble-css-preview">
-              <span class="bc-preview-role">对方气泡</span>
-              <span class="bc-preview-me">我的气泡</span>
+              <span class="bubble bc-preview-role">对方气泡</span>
+              <span class="bubble bc-preview-me">我的气泡</span>
             </div>
           </div>`,
           footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-ghost danger-text" id="clearBubbleCss">清除 CSS</button><button class="btn btn-primary" id="saveBubbleCss">保存并应用</button>`
