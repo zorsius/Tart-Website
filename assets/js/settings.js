@@ -1029,16 +1029,14 @@
       body: `<div class="form-stack">
         <label class="check-row"><input type="checkbox" id="backupIncludeKey"><span><strong>包含 API 密钥</strong><small>方便换设备后直接使用，但请妥善保管备份文件。</small></span></label>
         <label class="check-row"><input type="checkbox" id="backupToFolder"><span><strong>导出到指定文件夹</strong><small>电脑 Chrome / Edge 可直接选文件夹；手机通过系统分享面板保存到文件夹。</small></span></label>
-        <label class="check-row"><input type="checkbox" id="backupLight" ${isMobile ? 'checked' : ''}><span><strong>轻量备份（不含音乐）</strong><small>手机建议开启，避免音乐文件过大导致导出失败；文字、角色、聊天、照片、字卡和设置仍会保留。</small></span></label>
+        <label class="check-row"><input type="checkbox" id="backupLight" ${isMobile ? 'checked' : ''}><span><strong>轻量备份（不含音乐）</strong><small>${isMobile ? '手机建议保持开启：音乐会让备份涨到几百 MB，手机很可能读取失败。' : '文字、角色、聊天、照片、字卡和设置仍会保留。'}</small></span></label>
         <div class="backup-stats" id="backupStats">正在统计……</div>
       </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="doExport">生成并导出</button>`
     });
-    TP.db.all('contacts').then(contacts => {
-      TP.db.all('messages').then(messages => {
-        const el = handle.card.querySelector('#backupStats');
-        if (el) el.innerHTML = `<span>${contacts.length} 位角色</span><span>${messages.length} 条消息</span><span>含图片与音乐</span>`;
-      });
+    Promise.all([TP.db.all('contacts'), TP.db.all('messages'), TP.db.all('music')]).then(([contacts, messages, music]) => {
+      const el = handle.card.querySelector('#backupStats');
+      if (el) el.innerHTML = `<span>${contacts.length} 位角色</span><span>${messages.length} 条消息</span><span>${music.length} 首音乐</span>`;
     });
     handle.card.querySelector('#doExport').addEventListener('click', async (e) => {
       const btn = e.currentTarget;
@@ -1241,7 +1239,14 @@
     try {
       const file = typeof entry.getFile === 'function' ? await entry.getFile() : entry;
       const text = await file.text();
-      await importBackup(JSON.parse(text));
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (_) {
+        TP.ui.toast(`无法解析 ${file.name}（${(file.size / 1024 / 1024).toFixed(1)} MB），文件可能不完整`, { type: 'error', duration: 5000 });
+        return;
+      }
+      await importBackup(data);
     } catch (err) {
       TP.ui.toast('无法读取这个备份文件', { type: 'error' });
     }
@@ -1257,15 +1262,30 @@
         return;
       }
       try {
-        parsed = JSON.parse(await files[0].text());
-      } catch (_) {
-        TP.ui.toast('无法解析这个备份文件', { type: 'error' });
+        const file = files[0];
+        const text = await file.text();
+        try {
+          parsed = JSON.parse(text);
+        } catch (_) {
+          TP.ui.toast(`无法解析这个备份文件（${(file.size / 1024 / 1024).toFixed(1)} MB），手机可能读取不完整，请改用「从文件夹导入」或换用较小的轻量备份`, { type: 'error', duration: 5000 });
+          return;
+        }
+      } catch (err) {
+        TP.ui.toast('读取备份文件失败，请重试', { type: 'error' });
         return;
       }
     }
     if (!parsed || parsed.app !== 'TartPhone' || !parsed.data) {
       TP.ui.toast('这不是 Tart 的备份文件', { type: 'error' });
       return;
+    }
+    if (parsed.data.backupMode === 'light-no-music') {
+      const okLight = await TP.ui.dialog({
+        title: '这是轻量备份',
+        message: '这份备份不包含音乐文件，恢复后音乐库会为空，其他内容都会恢复。',
+        confirmText: '继续恢复'
+      });
+      if (!okLight) return;
     }
     const counts = Object.entries(parsed.data).filter(([k, v]) => Array.isArray(v)).map(([k, v]) => `${k}: ${v.length}`).slice(0, 5).join(' · ');
     const ok = await TP.ui.dialog({
