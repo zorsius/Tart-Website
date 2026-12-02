@@ -232,22 +232,6 @@ button.setting-row:active, .toggle-row:active { background: var(--bg-soft); }
 .wallpaper-preview::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(0, 0, 0, 0.3)); }
 .wallpaper-preview span { position: relative; z-index: 1; color: rgba(255, 255, 255, 0.75); font-size: 10px; letter-spacing: 1px; }
 .wallpaper-actions { display: flex; flex-wrap: wrap; gap: 7px; }
-.css-editor-card { background: var(--bg-elev); border: 1px solid var(--line); border-radius: 16px; padding: 10px; }
-.css-editor-card textarea {
-  width: 100%;
-  min-height: 124px;
-  border: 0;
-  border-radius: 10px;
-  padding: 11px;
-  background: var(--input-bg);
-  color: var(--text);
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-size: 11px;
-  line-height: 1.65;
-  resize: vertical;
-}
-.css-editor-actions { display: flex; align-items: center; gap: 6px; margin-top: 9px; }
-.css-hint { color: var(--text-3); font-size: 9px; margin-right: auto; }
 
 /* world book */
 .worldbook-intro {
@@ -392,8 +376,6 @@ button.setting-row:active, .toggle-row:active { background: var(--bg-soft); }
 .backup-action-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; }
 .backup-action-icon.export { background: rgba(74, 139, 234, 0.12); color: #4a8bea; }
 .backup-action-icon.import { background: rgba(52, 175, 110, 0.12); color: #34af6e; }
-.backup-stats { display: flex; flex-wrap: wrap; gap: 6px; }
-.backup-stats span { padding: 5px 9px; border-radius: 7px; background: var(--bg-soft); font-size: 10px; color: var(--text-2); }
 
 /* guide */
 .guide-hero { padding: 20px 3px 22px; }
