@@ -1029,7 +1029,7 @@
       body: `<div class="form-stack">
         <label class="check-row"><input type="checkbox" id="backupIncludeKey"><span><strong>包含 API 密钥</strong><small>方便换设备后直接使用，但请妥善保管备份文件。</small></span></label>
         <label class="check-row"><input type="checkbox" id="backupToFolder"><span><strong>导出到指定文件夹</strong><small>电脑 Chrome / Edge 可直接选文件夹；手机通过系统分享面板保存到文件夹。</small></span></label>
-        <label class="check-row"><input type="checkbox" id="backupLight" ${isMobile ? 'checked' : ''}><span><strong>轻量备份（不含音乐）</strong><small>${isMobile ? '手机建议保持开启：音乐会让备份涨到几百 MB，手机很可能读取失败。' : '文字、角色、聊天、照片、字卡和设置仍会保留。'}</small></span></label>
+        <label class="check-row"><input type="checkbox" id="backupLight" checked><span><strong>轻量备份（不含音乐）</strong><small>音乐会让备份涨到几百 MB 并导致手机内存不足，因此备份默认不包含音乐；文字、角色、聊天、照片、字卡和设置都会保留。</small></span></label>
         <div class="backup-stats" id="backupStats">正在统计……</div>
       </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="doExport">生成并导出</button>`
@@ -1132,17 +1132,9 @@
       const group = groupById.get(card.groupId);
       return group ? { ...card, groupName: group.name, groupScope: group.scope, groupKind: group.kind, groupOwnerId: group.ownerId || '' } : card;
     });
-    if (options.light) {
-      payload.data.music = [];
-      payload.data.backupMode = 'light-no-music';
-    } else {
-      payload.data.music = await Promise.all(payload.data.music.map(async (track) => {
-        const copy = { ...track };
-        if (copy.blob instanceof Blob) copy.dataBase64 = await TP.files.blobToDataURL(copy.blob);
-        delete copy.blob;
-        return copy;
-      }));
-    }
+    // 轻量备份：不把音乐 Blob 转 base64，避免几百 MB 字符串撑爆手机内存。
+    payload.data.music = [];
+    payload.data.backupMode = 'light-no-music';
     const settings = JSON.parse(JSON.stringify(TP.settings));
     if (!includeApiKey && settings.api) settings.api.apiKey = '';
     payload.data.settings = settings;
