@@ -1032,6 +1032,7 @@
         <label class="check-row"><input type="checkbox" id="backupLight" checked><span><strong>轻量备份（不含音乐）</strong><small>音乐会让备份涨到几百 MB 并导致手机内存不足，因此备份默认不包含音乐；文字、角色、聊天、照片、字卡和设置都会保留。</small></span></label>
         <label class="check-row"><input type="checkbox" id="backupNoPhotos" ${isMobile ? 'checked' : ''}><span><strong>不含相册照片（手机推荐）</strong><small>相册照片常常有几百 MB。勾选后备份只含聊天、角色、字卡、朋友圈、论坛和设置；恢复时本机现有相册不会被清空。</small></span></label>
         <div class="backup-stats" id="backupStats">正在统计……</div>
+        <div class="backup-breakdown" id="backupBreakdown"></div>
       </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="doExport">生成并导出</button>`
     });
@@ -1039,6 +1040,8 @@
       const el = handle.card.querySelector('#backupStats');
       if (el) el.innerHTML = `<span>${contacts.length} 位角色</span><span>${messages.length} 条消息</span><span>${music.length} 首音乐</span>`;
     });
+    handle.card.querySelector('#backupNoPhotos')?.addEventListener('change', estimateBackupSize);
+    estimateBackupSize();
     handle.card.querySelector('#doExport').addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       const wantFolder = handle.card.querySelector('#backupToFolder').checked;
@@ -1118,6 +1121,33 @@
     });
     const close = handle.close;
     handle.close = () => { URL.revokeObjectURL(fileUrl); close(); };
+  }
+
+  async function estimateBackupSize() {
+    const el = document.querySelector('#backupBreakdown');
+    if (!el) return;
+    el.textContent = '正在统计各模块体积……';
+    const stores = ['contacts', 'messages', 'photos', 'music', 'moments', 'letters', 'cards', 'cardGroups', 'stickers', 'divinations', 'weibo', 'worldbook', 'locks', 'netizens', 'groups'];
+    const labels = { contacts: '角色', messages: '聊天消息', photos: '相册照片', music: '音乐', moments: '朋友圈', letters: '信件', cards: '字卡与表情包', cardGroups: '字卡分组', stickers: '贴纸', divinations: '占卜记录', weibo: '论坛动态', worldbook: '世界书', locks: '锁屏', netizens: '论坛网友', groups: '群聊' };
+    const rows = [];
+    for (const name of stores) {
+      let size = 0;
+      let count = 0;
+      try {
+        const all = await TP.db.all(name);
+        count = all.length;
+        size = all.reduce((sum, row) => {
+          try {
+            if (row.blob instanceof Blob) return sum + row.blob.size;
+            if (row.dataUrl) return sum + row.dataUrl.length * 0.75;
+            return sum + JSON.stringify(row).length * 2;
+          } catch (_) { return sum; }
+        }, 0);
+      } catch (_) {}
+      if (size > 0) rows.push({ name, label: labels[name] || name, size, count });
+    }
+    rows.sort((a, b) => b.size - a.size);
+    el.innerHTML = rows.map(r => `<span class="backup-size-row"><span>${r.label} · ${r.count} 项</span><strong>${TP.util.bytes(r.size)}</strong></span>`).join('');
   }
 
   async function buildBackupFile(includeApiKey, options = {}) {
