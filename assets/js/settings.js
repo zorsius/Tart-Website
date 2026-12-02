@@ -981,7 +981,7 @@
             <div class="backup-art">${TP.icon('cloud', 34)}<i></i><i></i></div>
             <span class="eyebrow">PORTABLE MEMORY</span>
             <h2>把这里的一切，收进一个文件</h2>
-            <p>导出为一个 .json 备份文件，导入也只支持 .json。聊天、角色档案、群聊、论坛、网友、世界书、信件、相册、音乐、字卡和设置都会被包含在内。</p>
+            <p>导出为 .json 备份，也可以直接保存到指定文件夹；导入支持选择单个文件或整个文件夹。聊天、角色档案、群聊、论坛、网友、世界书、信件、相册、音乐、字卡和设置都会被包含在内。</p>
           </section>
           <div class="backup-actions">
             <button class="backup-action-card" id="exportBackup">
@@ -991,7 +991,12 @@
             </button>
             <button class="backup-action-card" id="importBackup">
               <span class="backup-action-icon import">${TP.icon('upload', 22)}</span>
-              <span><strong>导入备份</strong><small>仅支持 .json 文件</small></span>
+              <span><strong>导入备份</strong><small>选择 .json 文件恢复</small></span>
+              ${TP.icon('chevron-right', 18)}
+            </button>
+            <button class="backup-action-card" id="importBackupFolder">
+              <span class="backup-action-icon import">${TP.icon('folder', 22)}</span>
+              <span><strong>从文件夹导入</strong><small>选择备份所在文件夹，自动读取 .json</small></span>
               ${TP.icon('chevron-right', 18)}
             </button>
           </div>
@@ -1012,6 +1017,7 @@
     mount(root) {
       root.querySelector('#exportBackup').addEventListener('click', openExportSheet);
       root.querySelector('#importBackup').addEventListener('click', importBackup);
+      root.querySelector('#importBackupFolder').addEventListener('click', importBackupFolder);
     }
   };
 
@@ -1021,9 +1027,10 @@
       subtitle: '备份文件只保存在你的设备上。',
       body: `<div class="form-stack">
         <label class="check-row"><input type="checkbox" id="backupIncludeKey"><span><strong>包含 API 密钥</strong><small>方便换设备后直接使用，但请妥善保管备份文件。</small></span></label>
+        <label class="check-row"><input type="checkbox" id="backupToFolder"><span><strong>导出到指定文件夹</strong><small>支持 Chrome / Edge；Safari 会回退为下载文件。</small></span></label>
         <div class="backup-stats" id="backupStats">正在统计……</div>
       </div>`,
-      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="doExport">生成并下载</button>`
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="doExport">生成并导出</button>`
     });
     TP.db.all('contacts').then(contacts => {
       TP.db.all('messages').then(messages => {
@@ -1036,19 +1043,28 @@
       btn.disabled = true;
       btn.textContent = '正在整理……';
       try {
-        await exportAllData(handle.card.querySelector('#backupIncludeKey').checked);
+        let dirHandle = null;
+        if (handle.card.querySelector('#backupToFolder').checked) {
+          if (typeof window.showDirectoryPicker !== 'function') {
+            TP.ui.toast('当前浏览器不支持选择文件夹，将改为下载文件', { type: 'default' });
+          } else {
+            try { dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); }
+            catch (_) { return; }
+          }
+        }
+        await exportAllData(handle.card.querySelector('#backupIncludeKey').checked, dirHandle);
         handle.close();
-        TP.ui.toast('备份已开始下载', { type: 'success' });
+        TP.ui.toast(dirHandle ? '备份已保存到所选文件夹' : '备份已开始下载', { type: 'success' });
       } catch (err) {
         console.error(err);
         TP.ui.toast(err.message || '导出失败', { type: 'error' });
         btn.disabled = false;
-        btn.textContent = '生成并下载';
+        btn.textContent = '生成并导出';
       }
     });
   }
 
-  async function exportAllData(includeApiKey) {
+  async function exportAllData(includeApiKey, dirHandle = null) {
     const storeNames = ['contacts', 'messages', 'photos', 'moments', 'letters', 'cards', 'cardGroups', 'stickers', 'divinations', 'weibo', 'worldbook', 'locks', 'music', 'netizens', 'groups'];
     const payload = {
       app: 'TartPhone',
@@ -1077,23 +1093,67 @@
     const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
     const d = new Date();
     const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
-    TP.files.downloadBlob(blob, `tart-phone-backup-${stamp}.json`);
+    const filename = `tart-phone-backup-${stamp}.json`;
+    if (dirHandle) {
+      const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return payload;
+    }
+    TP.files.downloadBlob(blob, filename);
     return payload;
   }
 
-  async function importBackup() {
-    const files = await TP.files.pickFiles({ accept: '.json' });
-    if (!files[0]) return;
-    if (!/\.json$/i.test(files[0].name || '') && files[0].type !== 'application/json') {
-      TP.ui.toast('备份文件仅支持 .json 格式', { type: 'error' });
+  async function importBackupFolder() {
+    if (typeof window.showDirectoryPicker !== 'function') {
+      TP.ui.toast('当前浏览器不支持选择文件夹，请使用「导入备份」选择文件', { type: 'error' });
+      return importBackup();
+    }
+    let dir;
+    try { dir = await window.showDirectoryPicker({ mode: 'read' }); } catch (_) { return; }
+    const candidates = [];
+    try {
+      for await (const entry of dir.values()) {
+        if (entry.kind === 'file' && /\.json$/i.test(entry.name)) candidates.push(entry);
+      }
+    } catch (err) {
+      TP.ui.toast(err.message || '无法读取文件夹', { type: 'error' });
       return;
     }
-    let parsed;
+    if (!candidates.length) { TP.ui.toast('文件夹里没有 .json 备份文件', { type: 'error' }); return; }
+    let entry = candidates[0];
+    if (candidates.length > 1) {
+      const value = await TP.ui.actionSheet({
+        title: '选择要恢复的备份',
+        options: candidates.slice(0, 20).map(file => ({ label: file.name, icon: 'file', value: file.name }))
+      });
+      entry = candidates.find(file => file.name === value);
+      if (!entry) return;
+    }
     try {
-      parsed = JSON.parse(await files[0].text());
-    } catch (_) {
-      TP.ui.toast('无法解析这个备份文件', { type: 'error' });
-      return;
+      const text = await (await entry.getFile()).text();
+      await importBackup(JSON.parse(text));
+    } catch (err) {
+      TP.ui.toast('无法读取这个备份文件', { type: 'error' });
+    }
+  }
+
+  async function importBackup(presetParsed = null) {
+    let parsed = presetParsed;
+    if (!parsed) {
+      const files = await TP.files.pickFiles({ accept: '.json' });
+      if (!files[0]) return;
+      if (!/\.json$/i.test(files[0].name || '') && files[0].type !== 'application/json') {
+        TP.ui.toast('备份文件仅支持 .json 格式', { type: 'error' });
+        return;
+      }
+      try {
+        parsed = JSON.parse(await files[0].text());
+      } catch (_) {
+        TP.ui.toast('无法解析这个备份文件', { type: 'error' });
+        return;
+      }
     }
     if (!parsed || parsed.app !== 'TartPhone' || !parsed.data) {
       TP.ui.toast('这不是 Tart 的备份文件', { type: 'error' });
