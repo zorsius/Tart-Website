@@ -206,24 +206,40 @@
     },
     async openSettings() {
       const chance = clamp(TP.settings.momentsChance ?? 20, 10, 50);
+      const intervalMin = clamp(TP.settings.momentsIntervalMin ?? 30, 30, 60);
+      const intervalMax = Math.max(intervalMin, clamp(TP.settings.momentsIntervalMax ?? 60, 60, 1440));
       const handle = TP.ui.sheet({
         title: '朋友圈设置',
         subtitle: '角色会按概率自动随机发布，内容只来自字卡库。',
         body: `<div class="form-stack">
           <label class="field"><span>角色发朋友圈概率</span><div class="behavior-range"><div class="behavior-range-top"><span><strong>每次自动检查的发布概率</strong><small>10%–50%</small></span><output id="momentsChanceOut">${chance}%</output></div><input type="range" id="momentsChanceInput" min="10" max="50" step="1" value="${chance}" style="--progress:${((chance - 10) / 40) * 100}%"></div></label>
-          <p class="form-hint">${TP.icon('cards', 14)} 角色只会从字卡库的「文字 / 备注 / 表情包」随机抽取；系统会随机选择单独文字或文字 + 表情包发布，两种方式各 50%。</p>
+          <label class="field"><span>最短发布间隔</span><div class="behavior-range"><div class="behavior-range-top"><span><strong>后台 tick 最短间隔</strong><small>30–60 分钟</small></span><output id="momentsMinOut">${intervalMin} 分钟</output></div><input type="range" id="momentsMinInput" min="30" max="60" step="1" value="${intervalMin}" style="--progress:${((intervalMin - 30) / 30) * 100}%"></div></label>
+          <label class="field"><span>最长发布间隔</span><div class="behavior-range"><div class="behavior-range-top"><span><strong>后台 tick 最长间隔</strong><small>60–1440 分钟</small></span><output id="momentsMaxOut">${intervalMax} 分钟</output></div><input type="range" id="momentsMaxInput" min="60" max="1440" step="1" value="${intervalMax}" style="--progress:${((intervalMax - 60) / 1380) * 100}%"></div></label>
+          <p class="form-hint">${TP.icon('cards', 14)} 关闭网页后不会真的后台运行；下次进入网站时会根据已经过去的时间补发一次。角色只会从字卡库随机抽取，不会调用 AI。</p>
         </div>`,
         footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="saveMomentsSettings">保存设置</button>`
       });
       const input = handle.card.querySelector('#momentsChanceInput');
-      input.addEventListener('input', () => {
-        handle.card.querySelector('#momentsChanceOut').textContent = `${input.value}%`;
-        input.style.setProperty('--progress', `${((Number(input.value) - 10) / 40) * 100}%`);
-      });
-      handle.card.querySelector('#saveMomentsSettings').addEventListener('click', async () => {
-        await TP.theme.updateSettings({
-          momentsChance: clamp(Number(input.value), 10, 50)
+      const minInput = handle.card.querySelector('#momentsMinInput');
+      const maxInput = handle.card.querySelector('#momentsMaxInput');
+      const bindRange = (el, out, unit, min, span) => {
+        el.addEventListener('input', () => {
+          handle.card.querySelector(out).textContent = `${el.value}${unit}`;
+          el.style.setProperty('--progress', `${((Number(el.value) - min) / span) * 100}%`);
         });
+      };
+      bindRange(input, '#momentsChanceOut', '%', 10, 40);
+      bindRange(minInput, '#momentsMinOut', ' 分钟', 30, 30);
+      bindRange(maxInput, '#momentsMaxOut', ' 分钟', 60, 1380);
+      handle.card.querySelector('#saveMomentsSettings').addEventListener('click', async () => {
+        const min = clamp(Number(minInput.value), 30, 60);
+        const max = Math.max(min, clamp(Number(maxInput.value), 60, 1440));
+        await TP.theme.updateSettings({
+          momentsChance: clamp(Number(input.value), 10, 50),
+          momentsIntervalMin: min,
+          momentsIntervalMax: max
+        });
+        if (TP.backgroundTicks) await TP.backgroundTicks.reset('moments');
         handle.close();
         TP.ui.toast('朋友圈设置已保存', { type: 'success' });
         TP.router.refresh();
@@ -727,24 +743,45 @@
   /* ---------------- netizens ---------------- */
   function openForumSettings(onDone) {
     const current = Math.min(20, Math.max(10, Number(TP.settings.forumNetizenChance) || 15));
+    const intervalMin = clamp(TP.settings.forumIntervalMin ?? 30, 30, 60);
+    const intervalMax = Math.max(intervalMin, clamp(TP.settings.forumIntervalMax ?? 60, 60, 1440));
     const handle = TP.ui.sheet({
       title: '论坛设置',
-      subtitle: '调整网友在论坛里的发言概率。',
+      subtitle: '调整网友发言概率与后台自动发布的时间间隔。',
       body: `<div class="form-stack">
         <div class="forum-probability-card">
           <div class="forum-probability-head"><span>网友发言概率</span><strong id="forumNetizenChanceValue">${current}%</strong></div>
           <input type="range" id="forumNetizenChance" min="10" max="20" step="1" value="${current}" aria-label="网友发言概率">
           <div class="forum-probability-scale"><span>10%</span><span>15%</span><span>20%</span></div>
         </div>
-        <p class="form-hint">${TP.icon('sparkles', 14)} 网友互动概率固定为 30%；角色发言概率在各自论坛主页调整。</p>
+        <label class="field"><span>最短发布间隔</span><div class="behavior-range"><div class="behavior-range-top"><span><strong>后台 tick 最短间隔</strong><small>30–60 分钟</small></span><output id="forumMinOut">${intervalMin} 分钟</output></div><input type="range" id="forumMinInput" min="30" max="60" step="1" value="${intervalMin}" style="--progress:${((intervalMin - 30) / 30) * 100}%"></div></label>
+        <label class="field"><span>最长发布间隔</span><div class="behavior-range"><div class="behavior-range-top"><span><strong>后台 tick 最长间隔</strong><small>60–1440 分钟</small></span><output id="forumMaxOut">${intervalMax} 分钟</output></div><input type="range" id="forumMaxInput" min="60" max="1440" step="1" value="${intervalMax}" style="--progress:${((intervalMax - 60) / 1380) * 100}%"></div></label>
+        <p class="form-hint">${TP.icon('sparkles', 14)} 网友互动概率固定为 30%；角色发言概率在各自论坛主页调整。关闭网页后不会真的后台运行，下次进入网站时会补发一次。</p>
       </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="saveForumSettings">保存设置</button>`
     });
     const range = handle.card.querySelector('#forumNetizenChance');
     const output = handle.card.querySelector('#forumNetizenChanceValue');
     range.addEventListener('input', () => { output.textContent = `${range.value}%`; });
+    const minInput = handle.card.querySelector('#forumMinInput');
+    const maxInput = handle.card.querySelector('#forumMaxInput');
+    const bindRange = (el, out, unit, min, span) => {
+      el.addEventListener('input', () => {
+        handle.card.querySelector(out).textContent = `${el.value}${unit}`;
+        el.style.setProperty('--progress', `${((Number(el.value) - min) / span) * 100}%`);
+      });
+    };
+    bindRange(minInput, '#forumMinOut', ' 分钟', 30, 30);
+    bindRange(maxInput, '#forumMaxOut', ' 分钟', 60, 1380);
     handle.card.querySelector('#saveForumSettings').addEventListener('click', async () => {
-      await TP.theme.updateSettings({ forumNetizenChance: Number(range.value) });
+      const min = clamp(Number(minInput.value), 30, 60);
+      const max = Math.max(min, clamp(Number(maxInput.value), 60, 1440));
+      await TP.theme.updateSettings({
+        forumNetizenChance: Number(range.value),
+        forumIntervalMin: min,
+        forumIntervalMax: max
+      });
+      if (TP.backgroundTicks) await TP.backgroundTicks.reset('forum');
       handle.close();
       TP.ui.toast('论坛设置已保存', { type: 'success' });
       if (onDone) onDone();

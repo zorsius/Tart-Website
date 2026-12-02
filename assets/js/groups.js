@@ -26,6 +26,11 @@
     </div>`;
   }
 
+  function quoteHTML(quote) {
+    if (!quote) return '';
+    return `<div class="bubble-quote"><span>${quote.sender === 'user' ? '你' : esc(quote.name || 'TA')}：</span>${esc(quote.text || '[消息]')}</div>`;
+  }
+
   function originalHTML(message) {
     if (message.type === 'sticker') return message.stickerUrl ? `<img src="${escAttr(message.stickerUrl)}" alt="已撤回的表情包">` : `<span>${esc(message.stickerEmoji || '🫧')}</span>`;
     if (message.type === 'emoji') return `<span>${esc(message.text || '🫧')}</span>`;
@@ -58,7 +63,10 @@
     } else if (message.type === 'survey') {
       bubble = surveyHTML(message);
     } else {
-      bubble = `<div class="bubble">${esc(message.text || '')}</div>`;
+      const translated = !mine && message.meta?.translation
+        ? `<div class="bubble-translation"><span>译</span><p>${esc(message.meta.translation)}</p></div>`
+        : '';
+      bubble = `<div class="bubble">${quoteHTML(message.quote)}${esc(message.text || '')}${translated}</div>`;
     }
     return `<div class="msg-row ${mine ? 'mine' : 'theirs'} ${message.type === 'sticker' ? 'sticker-row' : ''}" data-mid="${escAttr(message.id)}">
       ${TP.ui.avatar(mine ? TP.settings.user : member, 36, 'msg-avatar')}
@@ -452,6 +460,11 @@
         <div class="chat-scroll" id="groupChatScroll"><div class="chat-messages" id="groupMessages">${body}</div><div class="chat-scroll-anchor"></div></div>
         <div class="chat-composer-wrap tart-glass group-composer" ${group.composerColor ? `style="--composer-color:${escAttr(group.composerColor)}"` : ''}>
           <div class="typing-pill" id="groupTypingPill" hidden><span class="typing-pill-dots"><i></i><i></i><i></i></span><span>群成员正在输入</span></div>
+          <div class="chat-quote-bar" id="groupQuoteBar" hidden>
+            <span class="quote-mark">${TP.icon('quote', 17)}</span>
+            <span class="quote-copy"><strong>引用</strong><small id="groupQuoteText"></small></span>
+            <button class="quote-close" id="groupQuoteClose" aria-label="取消引用">${TP.icon('x', 16)}</button>
+          </div>
           <div class="chat-composer">
             <button class="composer-tool" id="groupEmojiToggle" aria-label="表情">${TP.icon('smile', 23)}</button>
             <div class="composer-input-wrap"><input id="groupInput" type="text" placeholder="发消息到群聊…" autocomplete="off"></div>
@@ -497,6 +510,12 @@
       const scroll = root.querySelector('#groupChatScroll');
       const emojiPanel = root.querySelector('#groupEmojiPanel');
       const plusPanel = root.querySelector('#groupPlusPanel');
+      const quoteBar = root.querySelector('#groupQuoteBar');
+      let groupQuote = null;
+      root.querySelector('#groupQuoteClose').addEventListener('click', () => {
+        groupQuote = null;
+        quoteBar.hidden = true;
+      });
       for (const m of msgs.filter(m => m.sender === 'role' && !m.read)) { m.read = true; await TP.db.put('messages', m); }
       setTimeout(() => scroll.scrollTop = scroll.scrollHeight, 50);
       input.addEventListener('input', () => { send.disabled = !input.value.trim(); });
@@ -519,13 +538,100 @@
         const text = input.value.trim();
         if (!text) return;
         input.value = ''; send.disabled = true; closePanels();
-        const message = await putGroupMessage(group, { sender: 'user', type: 'text', text, read: true });
+        const quote = groupQuote;
+        groupQuote = null;
+        quoteBar.hidden = true;
+        const message = await putGroupMessage(group, { sender: 'user', type: 'text', text, quote, read: true });
         appendMessage(root, message, group, members);
         scrollBottom();
         respond();
       };
       send.addEventListener('click', doSend);
       input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSend(); } });
+
+      async function openGroupMessageActions(row) {
+        const id = row.dataset.mid;
+        const message = await TP.db.get('messages', id);
+        if (!message) return;
+        const canQuote = ['text', 'image', 'survey'].includes(message.type);
+        const options = [];
+        if (message.type === 'text') options.push({ label: '复制', icon: 'copy', value: 'copy' });
+        if (canQuote) options.push({ label: '引用', icon: 'quote', value: 'quote' });
+        if (message.sender === 'role' && message.type === 'text') {
+          options.push({ label: message.meta?.translation ? '重新翻译为中文' : 'AI 翻译', icon: 'globe', value: 'translate' });
+        }
+        options.push({ label: '删除这条消息', icon: 'trash', value: 'delete', danger: true });
+        const action = await TP.ui.actionSheet({ title: '消息操作', options });
+        if (action === 'copy') {
+          await TP.files.copyText(message.text || '');
+          TP.ui.toast('已复制', { type: 'success', duration: 1200 });
+        }
+        if (action === 'quote') {
+          groupQuote = { sender: message.sender, text: message.text || (message.type === 'survey' ? '问卷' : '[图片]'), name: message.roleName || group.name };
+          root.querySelector('#groupQuoteText').textContent = `${groupQuote.sender === 'user' ? '你' : groupQuote.name}：${groupQuote.text}`.slice(0, 120);
+          quoteBar.hidden = false;
+          input.focus();
+        }
+        if (action === 'translate') {
+          if (!TP.ai || !TP.ai.isConfigured()) {
+            TP.ui.toast('请先在「设置 → AI 设置」中配置并启用 AI', { type: 'error', duration: 3200 });
+            return;
+          }
+          TP.ui.toast('正在翻译为中文…', { duration: 1800, icon: 'globe' });
+          try {
+            const translated = await TP.ai.translate(message.text || '');
+            if (!translated) throw new Error('翻译结果为空');
+            message.meta = { ...(message.meta || {}), translation: translated, translatedAt: Date.now() };
+            await TP.db.put('messages', message);
+            const fresh = root.querySelector(`[data-mid="${id}"]`);
+            if (fresh) fresh.outerHTML = messageHTML(message, group, members);
+            TP.ui.toast('翻译完成', { type: 'success', duration: 1400 });
+          } catch (err) {
+            TP.ui.toast(`翻译失败：${err.message || '请检查 AI 接口'}`, { type: 'error', duration: 3600 });
+          }
+        }
+        if (action === 'delete') {
+          await TP.db.remove('messages', id);
+          row.remove();
+          TP.ui.toast('消息已删除', { type: 'success', duration: 1200 });
+        }
+      }
+
+      let pressTimer = null;
+      let pressRow = null;
+      let pressStart = null;
+      const clearPress = () => {
+        if (pressTimer) clearTimeout(pressTimer);
+        pressTimer = null;
+        pressRow = null;
+        pressStart = null;
+      };
+      scroll.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        const row = e.target.closest('.msg-row');
+        if (!row) return;
+        clearPress();
+        pressRow = row;
+        pressStart = { x: e.clientX, y: e.clientY };
+        pressTimer = setTimeout(() => {
+          pressTimer = null;
+          openGroupMessageActions(pressRow);
+          pressRow = null;
+        }, 560);
+      });
+      scroll.addEventListener('pointermove', (e) => {
+        if (!pressRow || !pressStart) return;
+        if (Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 8) clearPress();
+      });
+      scroll.addEventListener('pointerup', clearPress);
+      scroll.addEventListener('pointercancel', clearPress);
+      scroll.addEventListener('scroll', clearPress, { passive: true });
+      scroll.addEventListener('contextmenu', (e) => {
+        const row = e.target.closest('.msg-row');
+        if (!row) return;
+        e.preventDefault();
+        openGroupMessageActions(row);
+      });
 
       root.querySelector('#groupEmojiToggle').addEventListener('click', () => {
         plusPanel.hidden = true;

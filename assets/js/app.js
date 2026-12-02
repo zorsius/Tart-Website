@@ -23,8 +23,7 @@
       startStatusClock();
       setupGestures();
       setupKeyboardViewport();
-      startProactiveHeartbeat();
-      startAutoSocial();
+      startBackgroundTicks();
       initMusicFloat();
       window.addEventListener('unhandledrejection', (e) => {
         console.error('Unhandled promise rejection:', e.reason);
@@ -221,59 +220,111 @@
     setTimeout(render, 500);
   }
 
-  function startAutoSocial() {
-    let running = false;
-    setInterval(async () => {
-      if (document.hidden || running) return;
-      running = true;
-      try {
-        if (TP.momentsTab && TP.installed?.isInstalled('contacts')) {
-          await TP.momentsTab.generateCharacterMoments();
-        }
-        if (TP.forum && TP.installed?.isInstalled('weibo')) {
-          await TP.forum.generate();
-          await TP.forum.interact();
-        }
-      } catch (err) {
-        console.warn('Auto social skipped:', err);
-      } finally {
-        running = false;
-      }
-    }, 15 * 60 * 1000);
+  const TICK_META = 'backgroundTicks';
+  const tickRange = (minValue, maxValue, minLimit, maxLimit, minDefault, maxDefault) => {
+    let min = Math.round(Number(minValue) || minDefault);
+    let max = Math.round(Number(maxValue) || maxDefault);
+    min = Math.max(minLimit, Math.min(60, min));
+    max = Math.max(Math.max(min, 60), Math.min(maxLimit, max));
+    return { min, max };
+  };
+  const nextTickDelay = (min, max) => TP.util.randomInt(min, max) * 60 * 1000;
+
+  async function tickState() {
+    return (await TP.db.getMeta(TICK_META, null)) || { contacts: {}, momentsDue: 0, forumDue: 0 };
   }
 
-  function startProactiveHeartbeat() {
-    // One gentle heartbeat for the whole phone. A character with proactive mode
-    // enabled may send a message while you are anywhere in the app.
-    let checking = false;
-    setInterval(async () => {
-      if (document.hidden || checking) return;
-      checking = true;
-      try {
-        const [contacts, messages] = await Promise.all([TP.db.all('contacts'), TP.db.all('messages')]);
-        const candidates = contacts.filter(c => c.behavior?.proactive);
-        if (!candidates.length) return;
-        const lastByContact = {};
-        messages.forEach(m => {
-          if (!lastByContact[m.contactId] || m.createdAt > lastByContact[m.contactId]) lastByContact[m.contactId] = m.createdAt;
-        });
-        const currentContact = TP.router.current.name === 'chat' ? TP.router.current.params.id : null;
-        const eligible = candidates.filter(c => {
-          const last = lastByContact[c.id];
-          return last && Date.now() - last > 1000 * 60 * 3;
-        });
-        if (!eligible.length) return;
-        // In an open chat, only the current character can act; elsewhere any of them can.
-        const where = currentContact ? eligible.filter(c => c.id === currentContact) : eligible;
-        if (!where.length) return;
-        const chosen = where[Math.floor(Math.random() * where.length)];
-        await TP.chatEngine.proactive(chosen.id);
-      } catch (err) {
-        console.warn('Proactive heartbeat skipped:', err);
-      } finally {
-        checking = false;
+  async function resetBackgroundTick(kind, id = '') {
+    const state = await tickState();
+    if (kind === 'contact') {
+      if (state.contacts && state.contacts[id]) {
+        delete state.contacts[id];
+        await TP.db.setMeta(TICK_META, state);
       }
-    }, 75000);
+      return;
+    }
+    if (kind === 'moments') {
+      state.momentsDue = 0;
+      await TP.db.setMeta(TICK_META, state);
+      return;
+    }
+    if (kind === 'forum') {
+      state.forumDue = 0;
+      await TP.db.setMeta(TICK_META, state);
+    }
+  }
+
+  async function runBackgroundTicks() {
+    const state = await tickState();
+    state.contacts = state.contacts || {};
+    const now = Date.now();
+    let changed = false;
+
+    const contacts = await TP.db.all('contacts');
+    const activeIds = new Set(contacts.filter(c => c.behavior?.proactive).map(c => c.id));
+    for (const id of Object.keys(state.contacts)) {
+      if (!activeIds.has(id)) { delete state.contacts[id]; changed = true; }
+    }
+    for (const contact of contacts) {
+      if (!contact.behavior?.proactive) continue;
+      const { min, max } = tickRange(contact.behavior.proactiveIntervalMin, contact.behavior.proactiveIntervalMax, 30, 1440, 30, 60);
+      const entry = state.contacts[contact.id];
+      if (!entry || !entry.due) {
+        state.contacts[contact.id] = { due: now + nextTickDelay(min, max) };
+        changed = true;
+        continue;
+      }
+      if (now < entry.due) continue;
+      try {
+        await TP.chatEngine.proactive(contact.id);
+      } catch (err) {
+        console.warn('Background proactive tick failed:', err);
+      }
+      state.contacts[contact.id] = { due: now + nextTickDelay(min, max), last: now };
+      changed = true;
+    }
+
+    if (TP.installed?.isInstalled('contacts') && TP.momentsTab) {
+      const { min, max } = tickRange(TP.settings.momentsIntervalMin, TP.settings.momentsIntervalMax, 30, 1440, 30, 60);
+      if (!state.momentsDue) {
+        state.momentsDue = now + nextTickDelay(min, max);
+        changed = true;
+      } else if (now >= state.momentsDue) {
+        try { await TP.momentsTab.generateCharacterMoments(); } catch (err) { console.warn('Moments tick failed:', err); }
+        state.momentsDue = now + nextTickDelay(min, max);
+        changed = true;
+      }
+    }
+
+    if (TP.installed?.isInstalled('weibo') && TP.forum) {
+      const { min, max } = tickRange(TP.settings.forumIntervalMin, TP.settings.forumIntervalMax, 30, 1440, 30, 60);
+      if (!state.forumDue) {
+        state.forumDue = now + nextTickDelay(min, max);
+        changed = true;
+      } else if (now >= state.forumDue) {
+        try { await TP.forum.generate(); } catch (err) { console.warn('Forum tick failed:', err); }
+        try { await TP.forum.interact(); } catch (err) { console.warn('Forum interaction tick failed:', err); }
+        state.forumDue = now + nextTickDelay(min, max);
+        changed = true;
+      }
+    }
+
+    if (changed) await TP.db.setMeta(TICK_META, state);
+  }
+
+  function startBackgroundTicks() {
+    let running = false;
+    const check = async () => {
+      if (document.hidden || running) return;
+      running = true;
+      try { await runBackgroundTicks(); }
+      catch (err) { console.warn('Background tick skipped:', err); }
+      finally { running = false; }
+    };
+    setTimeout(check, 3500);
+    setInterval(check, 60 * 1000);
+    window.addEventListener('tp:visible', () => setTimeout(check, 300));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(check, 300); });
   }
 
   function setupKeyboardViewport() {
@@ -373,6 +424,8 @@
     });
     shell.addEventListener('pointercancel', () => { tracking = false; });
   }
+
+  TP.backgroundTicks = { run: runBackgroundTicks, reset: resetBackgroundTick };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);

@@ -1847,7 +1847,7 @@
                 <button type="button" class="prob-step" data-prob-step="1" data-prob-key="${key}" aria-label="增加">＋</button>
               </span>
             </div>
-            <input type="range" id="beh_${key}" min="${min}" max="${max}" step="${step}" value="${value}" style="--progress:${pct}%">
+            <input type="range" id="beh_${key}" min="${min}" max="${max}" step="${step}" value="${value}" data-unit="${unit}" style="--progress:${pct}%">
             <div class="probability-scale"><span>${min}${unit}</span><span class="prob-mid">拖动或点按调整</span><span>${max}${unit}</span></div>
           </div>`;
         };
@@ -1908,6 +1908,8 @@
               <label class="toggle-row inline-toggle"><span><strong>主动发言模式</strong><small>在独处时偶尔主动发来字卡</small></span><span class="toggle"><input type="checkbox" id="beh_proactive" ${b.proactive ? 'checked' : ''}><span class="toggle-track"></span></span></label>
               <div class="behavior-conditional" id="proactiveChanceWrap" ${b.proactive ? '' : 'hidden'}>
                 ${range('proactiveChance', '主动发言触发概率', 5, 50, 1, b.proactiveChance, '%', '角色主动发来字卡的概率')}
+                ${range('proactiveIntervalMin', '最短主动间隔', 30, 60, 1, b.proactiveIntervalMin ?? 30, '分钟', '后台 tick 的最短判定间隔')}
+                ${range('proactiveIntervalMax', '最长主动间隔', 60, 1440, 1, b.proactiveIntervalMax ?? 60, '分钟', '后台 tick 的最长判定间隔')}
               </div>
               ${range('letterChance', '角色主动寄信概率', 5, 35, 1, b.letterChance)}
               ${range('rejectGroupChance', '拒绝加入群聊概率', 0, 10, 1, b.rejectGroupChance)}
@@ -1967,7 +1969,7 @@
           panes.forEach(p => p.classList.toggle('active', p.dataset.behaviorPane === btn.dataset.behaviorTab));
           card.querySelector('.sheet-body')?.scrollTo({ top: 0, behavior: 'smooth' });
         }));
-        const probabilityKeys = ['textChance', 'quoteChance', 'stickerChance', 'patChance', 'emojiWithTextChance', 'emojiAloneChance', 'recallChance', 'rejectGroupChance', 'letterChance', 'phoneCheckAuto', 'callVoiceChance', 'callVideoChance', 'rejectVoiceChance', 'rejectVideoChance', 'avatarRequestChance', 'avatarAgreeChance', 'remarkAgreeChance', 'chatPickupChance', 'readNoReplyChance', 'proactiveChance'];
+        const probabilityKeys = ['textChance', 'quoteChance', 'stickerChance', 'patChance', 'emojiWithTextChance', 'emojiAloneChance', 'recallChance', 'rejectGroupChance', 'letterChance', 'phoneCheckAuto', 'callVoiceChance', 'callVideoChance', 'rejectVoiceChance', 'rejectVideoChance', 'avatarRequestChance', 'avatarAgreeChance', 'remarkAgreeChance', 'chatPickupChance', 'readNoReplyChance', 'proactiveChance', 'proactiveIntervalMin', 'proactiveIntervalMax'];
         const syncRange = (key) => {
           const inputEl = card.querySelector(`#beh_${key}`);
           const out = card.querySelector(`#out_${key}`);
@@ -1976,7 +1978,7 @@
           const max = Number(inputEl.max);
           const pct = max > min ? ((Number(inputEl.value) - min) / (max - min)) * 100 : 0;
           inputEl.style.setProperty('--progress', `${pct}%`);
-          if (out) out.textContent = `${inputEl.value}%`;
+          if (out) out.textContent = `${inputEl.value}${inputEl.dataset.unit || '%'}`;
         };
         probabilityKeys.forEach(key => {
           const inputEl = card.querySelector(`#beh_${key}`);
@@ -2062,6 +2064,8 @@
             readNoReplyChance: clamp(num('readNoReplyChance'), 1, 5),
             proactive: card.querySelector('#beh_proactive').checked,
             proactiveChance: clamp(num('proactiveChance'), 5, 50),
+            proactiveIntervalMin: clamp(num('proactiveIntervalMin'), 30, 60),
+            proactiveIntervalMax: clamp(num('proactiveIntervalMax'), 60, 1440),
             phoneCheck: card.querySelector('#beh_phoneCheck').checked,
             phoneCheckAuto: clamp(num('phoneCheckAuto'), 1, 30),
             phoneCheckActions: {
@@ -2070,7 +2074,11 @@
             }
           };
           contact.behavior = updated;
+          if (updated.proactiveIntervalMax < updated.proactiveIntervalMin) {
+            updated.proactiveIntervalMax = updated.proactiveIntervalMin;
+          }
           await TP.db.put('contacts', contact);
+          if (TP.backgroundTicks) await TP.backgroundTicks.reset('contact', contact.id);
           TP.ui.toast('角色行为设置已保存', { type: 'success' });
           if (close) TP.router.refresh();
         }

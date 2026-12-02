@@ -33,6 +33,8 @@
     readNoReplyChance: 2,
     proactive: false,
     proactiveChance: 18,
+    proactiveIntervalMin: 30,
+    proactiveIntervalMax: 60,
     phoneCheck: false,
     phoneCheckAuto: 10,
     phoneCheckActions: { lockChat: true, sendAsUser: true },

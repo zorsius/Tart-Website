@@ -143,6 +143,7 @@
         updatedAt: Date.now()
       };
       await TP.db.put('contacts', row);
+      if (isNew && TP.cardlib) await TP.cardlib.ensureCharacterEmoji(row.id);
       handle.close();
       TP.ui.toast(isNew ? '角色档案已创建' : '角色档案已保存', { type: 'success' });
       TP.router.refresh();
