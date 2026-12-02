@@ -950,6 +950,7 @@
         : '';
       body = `<div class="bubble">${quote}${esc(message.text || '')}${translated}</div>`;
     }
+    body = body.replace('class="bubble', `class="bubble message ${mine ? 'message-sent' : 'message-received'}`);
     const via = message.meta?.viaContactName ? `<span class="via-note">由 ${esc(message.meta.viaContactName)} 代发</span>` : '';
     const quoteAttr = message.type === 'sticker' || message.type === 'survey' ? typeLabel(message) : typeLabel(message);
     return `<div class="msg-row ${mine ? 'mine' : 'theirs'} ${message.type === 'sticker' ? 'sticker-row' : ''}" data-mid="${escAttr(message.id)}" data-quote-text="${escAttr((quoteAttr || '').slice(0, 120))}">
@@ -2307,8 +2308,8 @@
             <label class="field"><span>CSS 指令</span><textarea id="bubbleCssInput" rows="10" spellcheck="false" placeholder="/* 例如：\n.bubble { border-radius: 16px; }\n.msg-row.mine .bubble { background: #95ec69; color: #111; }\n.msg-row.theirs .bubble { background: #ffffff; }\n*/">${esc(current)}</textarea></label>
             <p class="form-hint">${TP.icon('shield', 14)} 留空并保存即可恢复默认微信气泡。也可以只粘贴属性，例如 border-radius: 18px; background: #fff;。CSS 只保存在本机。</p>
             <div class="bubble-css-preview">
-              <span class="bubble bc-preview-role">对方气泡</span>
-              <span class="bubble bc-preview-me">我的气泡</span>
+              <span class="bubble message message-received bc-preview-role">对方气泡</span>
+              <span class="bubble message message-sent bc-preview-me">我的气泡</span>
             </div>
             <style id="bubbleCssPreviewStyle"></style>
           </div>`,
