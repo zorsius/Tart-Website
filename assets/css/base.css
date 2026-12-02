@@ -849,6 +849,7 @@ select {
   padding: 0;
 }
 .modal-backdrop.open { opacity: 1; }
+.modal-backdrop:not(.open) { pointer-events: none; }
 .modal-card {
   position: relative;
   width: 100%;
@@ -1302,7 +1303,7 @@ html[data-status-style="glass"] .statusbar {
 .toast-root { position: fixed; z-index: 300; bottom: calc(28px + var(--safe-bottom)); }
 .modal-card { width: 100%; max-width: 560px; margin: 0 auto; }
 .modal-center .modal-card { max-width: 430px; }
-.photo-viewer-card, .study-modal, .letter-modal, .folder-modal-card, .calendar-modal-card { max-width: 430px !important; }
+.photo-viewer-card, .letter-modal, .folder-modal-card, .calendar-modal-card { max-width: 430px !important; }
 .avatar.avatar-placeholder { color: var(--text-3); background: var(--input-bg); border: 1px solid var(--line); }
 
 @media (max-width: 940px) {
