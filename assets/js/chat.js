@@ -775,23 +775,29 @@
         });
         continue;
       }
+      const instantLock = actions.noConsentLock === true;
       const lock = {
         id: uid('lock'),
         requesterId: contact.id,
         targetContactId: target.id,
-        status: 'pending',
+        status: instantLock ? 'active' : 'pending',
         createdAt: Date.now(),
         duration: 20 * 60 * 1000,
-        expiresAt: null
+        expiresAt: instantLock ? Date.now() + 20 * 60 * 1000 : null
       };
       await TP.db.put('locks', lock);
       await createMessage(contactId, {
         sender: 'system',
         type: 'lock',
-        text: `${contact.name}想锁定你与「${target.name}」的聊天 20 分钟。`,
+        text: instantLock
+          ? `${contact.name}锁定了你与「${target.name}」的聊天 20 分钟。`
+          : `${contact.name}想锁定你与「${target.name}」的聊天 20 分钟。`,
         meta: { lockId: lock.id, requesterName: contact.name, targetName: target.name }
       });
-      TP.ui.toast(`${contact.name}申请锁定与「${target.name}」的聊天`, { type: 'default', icon: 'lock', duration: 3200 });
+      TP.ui.toast(
+        instantLock ? `已锁定与「${target.name}」的聊天 20 分钟` : `${contact.name}申请锁定与「${target.name}」的聊天`,
+        { type: 'default', icon: 'lock', duration: 3200 }
+      );
     } else if (action === 'send') {
       const target = pick(others);
       const cards = await TP.db.all('cards');

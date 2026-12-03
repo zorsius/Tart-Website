@@ -38,6 +38,22 @@
     return `<span>${esc(message.text || '')}</span>`;
   }
 
+  function forceGroupBubbleCss(css) {
+    let source = String(css || '').trim();
+    if (source && !source.includes('{')) source = `.message { ${source} }`;
+    const scoped = source.replace(/([^{}]+)\{/g, (match, selector) => {
+      const sel = selector.trim();
+      if (!sel || sel.startsWith('@') || sel.includes('#groupMessages')) return match;
+      const parts = sel.split(',').map(part => `#groupMessages ${part.trim()}`).join(', ');
+      return `${parts} {`;
+    });
+    return scoped.replace(/([a-zA-Z-]+)\s*:\s*([^;{}]+)(;|(?=}))/g, (match, prop, value, end) => {
+      const val = value.trim();
+      if (!val || /!important/i.test(val)) return match;
+      return `${prop}: ${val} !important${end === ';' ? ';' : ''}`;
+    });
+  }
+
   function messageHTML(message, group, members) {
     const mine = message.sender === 'user';
     const member = mine ? TP.settings.user : memberOf(group, members, message.roleId);
@@ -73,6 +89,7 @@
         : '';
       bubble = `<div class="bubble">${quoteHTML(message.quote)}${esc(message.text || '')}${translated}</div>`;
     }
+    bubble = bubble.replace('class="bubble', `class="bubble message ${mine ? 'message-sent' : 'message-received'}`);
     return `<div class="msg-row ${mine ? 'mine' : 'theirs'} ${message.type === 'sticker' ? 'sticker-row' : ''}" data-mid="${escAttr(message.id)}">
       ${TP.ui.avatar(mine ? TP.settings.user : member, 36, 'msg-avatar')}
       <div class="msg-stack">
@@ -394,9 +411,20 @@
     const handle = TP.ui.sheet({
       title: '群聊气泡 CSS',
       subtitle: '只作用于这个群聊',
-      body: `<div class="form-stack"><label class="field"><span>CSS 指令</span><textarea id="groupBubbleCss" rows="9" spellcheck="false" placeholder="/* 例如：\n.bubble { border-radius: 16px; }\n.msg-row.mine .bubble { background: #95ec69; color: #111; }\n*/">${esc(group.bubbleCss || '')}</textarea></label><p class="form-hint">${TP.icon('shield', 14)} 留空保存可恢复默认气泡。</p></div>`,
+      body: `<div class="form-stack">
+        <label class="field"><span>CSS 指令</span><textarea id="groupBubbleCss" rows="9" spellcheck="false" placeholder="/* 例如：\n.bubble { border-radius: 16px; }\n.message.message-sent { background: #95ec69; color: #111; }\n*/">${esc(group.bubbleCss || '')}</textarea></label>
+        <p class="form-hint">${TP.icon('shield', 14)} 留空保存可恢复默认气泡；也可以只粘贴属性。</p>
+        <div class="bubble-css-preview"><span class="bubble message message-received bc-preview-role">对方气泡</span><span class="bubble message message-sent bc-preview-me">我的气泡</span></div>
+        <style id="groupBubbleCssPreview"></style>
+      </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="saveGroupBubbleCss">保存</button>`
     });
+    const previewStyle = handle.card.querySelector('#groupBubbleCssPreview');
+    const syncPreview = () => {
+      previewStyle.textContent = forceGroupBubbleCss(handle.card.querySelector('#groupBubbleCss').value).replace(/#groupMessages/g, '.bubble-css-preview');
+    };
+    handle.card.querySelector('#groupBubbleCss').addEventListener('input', syncPreview);
+    syncPreview();
     handle.card.querySelector('#saveGroupBubbleCss').addEventListener('click', async () => {
       group.bubbleCss = handle.card.querySelector('#groupBubbleCss').value.trim() || null;
       await TP.db.put('groups', group);
@@ -576,7 +604,7 @@
       });
       if (!body) body = `<div class="chat-empty-intro group-empty"><div class="chat-empty-avatar">${TP.ui.avatar(group, 66)}</div><h3>${esc(group.name)}</h3><p>${members.length} 位角色在群里。说第一句话吧。</p></div>`;
       const bg = group.chatBg ? `style="--chat-bg-image:url('${escAttr(group.chatBg)}')"` : '';
-      const bubbleStyle = group.bubbleCss ? `<style id="groupBubbleCustomCss">${String(group.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>` : '';
+      const bubbleStyle = group.bubbleCss ? `<style id="groupBubbleCustomCss">${forceGroupBubbleCss(group.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>` : '';
       const html = `<div class="app-view chat-view group-chat-view" ${bg}>
         ${bubbleStyle}
         <header class="chat-navbar tart-glass">
