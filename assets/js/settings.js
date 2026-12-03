@@ -32,7 +32,7 @@
     return new Uint8Array(await new Response(stream).arrayBuffer());
   }
 
-  async function fontFromZip(buffer) {
+  async function readZipFontEntries(buffer) {
     const view = new DataView(buffer);
     const bytes = new Uint8Array(buffer);
     let eocd = -1;
@@ -44,6 +44,7 @@
     const count = view.getUint16(eocd + 10, true);
     let p = view.getUint32(eocd + 16, true);
     const decoder = new TextDecoder('utf-8');
+    const entries = [];
     for (let i = 0; i < count && p + 46 <= buffer.byteLength; i++) {
       if (view.getUint32(p, true) !== 0x02014b50) break;
       const flags = view.getUint16(p + 8, true);
@@ -65,35 +66,58 @@
       if (method === 0) data = compressed;
       else if (method === 8) data = await inflateZipEntry(compressed);
       else continue;
-      if (validFontBytes(data)) return { data, fileName: name.split('/').pop() };
+      if (validFontBytes(data)) entries.push({ data, fileName: name.split('/').pop(), path: name });
     }
-    throw new Error('zip 里没有找到可用的 .ttf 字体文件');
+    if (!entries.length) throw new Error('zip 里没有找到可用的 .ttf / .otf 字体文件');
+    return entries;
   }
 
-  async function readFontFile(file) {
-    if (!/\.(ttf|otf|zip)$/i.test(file.name || '')) throw new Error('请选择 .ttf 或 .zip 字体文件');
-    if (file.size > 30 * 1024 * 1024) throw new Error('字体文件不能超过 30 MB');
-    const buffer = await file.arrayBuffer();
-    let data;
-    let fileName = file.name;
-    if (/\.zip$/i.test(file.name)) {
-      const found = await fontFromZip(buffer);
-      data = found.data;
-      fileName = found.fileName;
-    } else {
-      data = new Uint8Array(buffer);
+  function pickFontFamilyName(entries) {
+    const names = entries.map(entry => entry.fileName.replace(/\.(ttf|otf|woff2?)$/i, ''));
+    const stripped = names.map(name => name.replace(/-\d+(\.\d+)?(-[\w-]+)?$/i, '').replace(/-normal$/i, ''));
+    const counts = new Map();
+    stripped.forEach(name => counts.set(name, (counts.get(name) || 0) + 1));
+    const best = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0];
+    return (best ? best[0] : names[0] || '本地字体').trim();
+  }
+
+  async function readFontFiles(files) {
+    const list = Array.from(files || []).filter(Boolean);
+    if (!list.length) return null;
+    const entries = [];
+    for (const file of list) {
+      if (!/\.(ttf|otf|zip)$/i.test(file.name || '')) throw new Error('请选择 .ttf、.otf 或 .zip 字体文件');
+      if (file.size > 40 * 1024 * 1024) throw new Error('单个字体文件不能超过 40 MB');
+      const buffer = await file.arrayBuffer();
+      if (/\.zip$/i.test(file.name)) {
+        const zipEntries = await readZipFontEntries(buffer);
+        zipEntries.forEach(entry => entries.push({ ...entry, source: file.name }));
+      } else {
+        const data = new Uint8Array(buffer);
+        if (!validFontBytes(data)) throw new Error(`${file.name} 不是有效的 TTF / OTF 字体文件`);
+        entries.push({ data, fileName: file.name, path: file.name, source: file.name });
+      }
     }
-    if (!validFontBytes(data)) throw new Error('这不是有效的 TTF / OTF 字体文件');
-    const ext = /\.otf$/i.test(fileName) ? 'otf' : 'ttf';
-    const mime = ext === 'otf' ? 'font/otf' : 'font/ttf';
-    const dataUrl = await TP.files.blobToDataURL(new Blob([data], { type: mime }));
+    const totalBytes = entries.reduce((sum, entry) => sum + entry.data.byteLength, 0);
+    if (totalBytes > 60 * 1024 * 1024) throw new Error('字体体积过大（超过 60 MB），请改用 CSS 链接方式');
+    const faces = [];
+    for (const entry of entries) {
+      const ext = /\.otf$/i.test(entry.fileName) ? 'otf' : 'ttf';
+      const mime = ext === 'otf' ? 'font/otf' : 'font/ttf';
+      const dataUrl = await TP.files.blobToDataURL(new Blob([entry.data], { type: mime }));
+      faces.push({
+        fileName: entry.fileName,
+        format: ext === 'otf' ? 'opentype' : 'truetype',
+        size: entry.data.byteLength,
+        dataUrl
+      });
+    }
+    faces.sort((a, b) => a.fileName.localeCompare(b.fileName, 'en', { numeric: true }));
     return {
-      name: fileName.replace(/\.(ttf|otf)$/i, ''),
-      fileName,
-      format: ext === 'otf' ? 'opentype' : 'truetype',
-      mime,
-      size: data.byteLength,
-      dataUrl
+      name: pickFontFamilyName(entries),
+      faces,
+      size: totalBytes,
+      fileCount: faces.length
     };
   }
 
@@ -495,14 +519,14 @@
             <div class="font-css-card font-file-card">
               <div class="font-file-info">
                 <span class="font-file-icon">${TP.icon('file', 18)}</span>
-                <div><strong id="customFontName">${s.customFont?.name ? esc(s.customFont.name) : '还没有导入字体'}</strong><small>${s.customFont?.fileName ? esc(s.customFont.fileName) : '支持手机选择 .ttf 文件，或包含 .ttf 的 .zip 压缩包'}</small></div>
+                <div><strong id="customFontName">${s.customFont?.name ? esc(s.customFont.name) : '还没有导入字体'}</strong><small id="customFontFile">${s.customFont?.fileCount ? `${esc(s.customFont.fileCount)} 个字体分片 · ${((Number(s.customFont.size) || 0) / 1024).toFixed(0)} KB` : '支持多选 .ttf / .otf，或直接选择包含全部分片的 .zip'}</small></div>
               </div>
               <div class="wallpaper-actions">
                 <button class="btn btn-secondary btn-sm" id="importFontFile">${TP.icon('upload', 16)} 选择字体文件</button>
                 <button class="btn btn-ghost btn-sm danger-text" id="clearFontFile" ${s.customFont ? '' : 'hidden'}>移除字体</button>
               </div>
             </div>
-            <p class="group-note">字体文件只保存在本机浏览器；导入后会应用到全站。移除后恢复默认字体。</p>
+            <p class="group-note">字体文件只保存在本机浏览器；整个 zip 里的所有分片会合并成同一字体家族。移除后恢复默认字体。</p>
           </section>
 
           <section class="setting-group">
@@ -556,24 +580,30 @@
       });
       root.querySelector('#clearFontCss')?.addEventListener('click', () => { root.querySelector('#fontCss').value = ''; });
       root.querySelector('#importFontFile')?.addEventListener('click', async () => {
-        const files = await TP.files.pickFiles({ accept: '.ttf,.otf,.zip,font/ttf,font/otf,application/zip' });
-        if (!files[0]) return;
+        const files = await TP.files.pickFiles({ accept: '.ttf,.otf,.zip,font/ttf,font/otf,application/zip', multiple: true });
+        if (!files.length) return;
+        const infoEl = root.querySelector('#customFontFile');
+        const nameEl = root.querySelector('#customFontName');
+        const clearBtn = root.querySelector('#clearFontFile');
+        if (nameEl) nameEl.textContent = '正在读取字体…';
         try {
-          const font = await readFontFile(files[0]);
+          const font = await readFontFiles(files);
           await TP.theme.updateSettings({ customFont: font });
-          const nameEl = root.querySelector('#customFontName');
           if (nameEl) nameEl.textContent = font.name;
-          const clearBtn = root.querySelector('#clearFontFile');
+          if (infoEl) infoEl.textContent = `${font.fileCount} 个字体分片 · ${(font.size / 1024).toFixed(0)} KB`;
           if (clearBtn) clearBtn.hidden = false;
-          TP.ui.toast(`字体「${font.name}」已应用`, { type: 'success' });
+          TP.ui.toast(`字体「${font.name}」已应用（${font.fileCount} 个分片）`, { type: 'success', duration: 2800 });
         } catch (err) {
+          if (nameEl) nameEl.textContent = TP.settings.customFont ? TP.settings.customFont.name : '还没有导入字体';
           TP.ui.toast(err.message || '字体导入失败', { type: 'error' });
         }
       });
       root.querySelector('#clearFontFile')?.addEventListener('click', async () => {
-        await TP.theme.updateSettings({ customFont: { dataUrl: '', name: '', fileName: '', format: '', size: 0 } });
+        await TP.theme.updateSettings({ customFont: { dataUrl: '', name: '', fileName: '', format: '', size: 0, faces: [] } });
         const nameEl = root.querySelector('#customFontName');
         if (nameEl) nameEl.textContent = '还没有导入字体';
+        const fileEl = root.querySelector('#customFontFile');
+        if (fileEl) fileEl.textContent = '支持多选 .ttf / .otf，或直接选择包含全部分片的 .zip';
         const clearBtn = root.querySelector('#clearFontFile');
         if (clearBtn) clearBtn.hidden = true;
         TP.ui.toast('已恢复默认字体', { type: 'success' });

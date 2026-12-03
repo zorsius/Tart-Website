@@ -197,9 +197,12 @@
     TP.settings.theme = ['system', 'light', 'dark'].includes(TP.settings.theme) ? TP.settings.theme : 'system';
     TP.settings.systemTextColor = TP.settings.systemTextColor === 'auto' || /^#[0-9a-f]{6}$/i.test(TP.settings.systemTextColor || '') ? (TP.settings.systemTextColor || 'auto') : 'auto';
     TP.settings.forumNetizenChance = Math.min(20, Math.max(10, Number(TP.settings.forumNetizenChance) || 15));
-    if (!TP.settings.customFont || typeof TP.settings.customFont !== 'object' || !String(TP.settings.customFont.dataUrl || '').startsWith('data:font')) {
-      TP.settings.customFont = null;
-    }
+    const savedFont = TP.settings.customFont;
+    const validFont = savedFont && typeof savedFont === 'object' && (
+      (String(savedFont.dataUrl || '').startsWith('data:font') && { ...(savedFont || {}), faces: [{ dataUrl: savedFont.dataUrl, format: savedFont.format, fileName: savedFont.fileName }] }) ||
+      (Array.isArray(savedFont.faces) && savedFont.faces.length && savedFont.faces[0] && String(savedFont.faces[0].dataUrl || '').startsWith('data:font') ? savedFont : null)
+    );
+    TP.settings.customFont = validFont || null;
     TP.settings.lock = TP.settings.lock || { enabled: false, passwordHash: '', passwordLength: 0 };
     if (!Array.isArray(TP.settings.installedApps)) TP.settings.installedApps = null;
     if (TP.settings.homeOrder && !Array.isArray(TP.settings.homeOrder)) TP.settings.homeOrder = null;
@@ -327,15 +330,21 @@
       fontStyle.remove();
     }
     let fileFontStyle = document.getElementById('fontFileCss');
-    if (TP.settings.customFont && TP.settings.customFont.dataUrl) {
+    const uploadedFont = TP.settings.customFont;
+    const fontFaces = uploadedFont ? (Array.isArray(uploadedFont.faces) && uploadedFont.faces.length
+      ? uploadedFont.faces
+      : [{ dataUrl: uploadedFont.dataUrl, format: uploadedFont.format }]).filter(face => face && face.dataUrl) : [];
+    if (fontFaces.length) {
       if (!fileFontStyle) {
         fileFontStyle = document.createElement('style');
         fileFontStyle.id = 'fontFileCss';
         document.head.appendChild(fileFontStyle);
       }
-      const font = TP.settings.customFont;
-      const format = font.format === 'opentype' ? 'opentype' : 'truetype';
-      fileFontStyle.textContent = `@font-face { font-family: "TartUploadedFont"; src: url("${font.dataUrl}") format("${format}"); font-display: swap; }\nhtml body, html body * { font-family: "TartUploadedFont", -apple-system, "PingFang SC", sans-serif !important; }`;
+      const faceRules = fontFaces.map(face => {
+        const format = face.format === 'opentype' ? 'opentype' : 'truetype';
+        return `@font-face { font-family: "TartUploadedFont"; src: url("${face.dataUrl}") format("${format}"); font-display: swap; }`;
+      }).join('\n');
+      fileFontStyle.textContent = `${faceRules}\nhtml body, html body * { font-family: "TartUploadedFont", -apple-system, "PingFang SC", sans-serif !important; }`;
     } else if (fileFontStyle) {
       fileFontStyle.remove();
     }
