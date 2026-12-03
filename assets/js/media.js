@@ -227,7 +227,14 @@
     return `${m}:${String(s).padStart(2, '0')}`;
   }
 
+  let lastMusicStateKey = '';
   function notifyMusicState() {
+    const audio = audioEl();
+    const trackId = player.queue[player.index]?.id || '';
+    const key = `${trackId}|${player.index}|${audio && !audio.paused ? 'playing' : 'paused'}|${player.repeat}|${player.shuffle}|${player.queue.length}`;
+    // Progress ticks should not rebuild the floating player or hit IndexedDB.
+    if (key === lastMusicStateKey) return;
+    lastMusicStateKey = key;
     window.dispatchEvent(new CustomEvent('tp:music-state'));
   }
 

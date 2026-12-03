@@ -127,6 +127,10 @@
     };
     const render = async () => {
       if (!TP.music || rendering) return;
+      // Do not hydrate the floating player while the page is backgrounded. This
+      // avoids 3-second DB reads and DOM writes that make Android more likely
+      // to kill the page while another app is in front.
+      if (document.hidden) return;
       // Never touch the DOM while the user is typing: rebuilding the float on
       // every tick can blur the chat input / dismiss the keyboard mid-message.
       if (document.documentElement.classList.contains('keyboard-open')) return;
