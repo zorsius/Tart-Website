@@ -171,9 +171,16 @@
     player.index = (index + player.queue.length) % player.queue.length;
     const track = player.queue[player.index];
     const audio = audioEl();
+    // Revoke the previous blob URL so chatting with music on does not keep
+    // allocating new audio buffers every time the track changes.
+    Object.keys(player.objectUrls).forEach(id => {
+      if (id === track.id) return;
+      try { URL.revokeObjectURL(player.objectUrls[id]); } catch (_) {}
+      delete player.objectUrls[id];
+    });
     audio.src = srcFor(track);
     audio.load();
-    updateMusicUI();
+    if (!document.hidden) updateMusicUI();
     if (autoplay) {
       audio.play().catch(err => {
         console.warn('Playback failed', err);
@@ -276,24 +283,76 @@
     const audio = audioEl();
     if (!audio) return;
     player.initialized = true;
-    ['play', 'pause', 'timeupdate', 'loadedmetadata', 'durationchange'].forEach(evt => {
+    // Full UI sync (queries the music page DOM) — throttled, and skipped while backgrounded.
+    ['play', 'pause', 'loadedmetadata', 'durationchange'].forEach(evt => {
       audio.addEventListener(evt, updateMusicUI);
     });
-    audio.addEventListener('ended', () => {
-      if (player.repeat === 'one') {
-        audio.currentTime = 0;
-        audio.play().catch(() => {});
-      } else if (player.repeat === 'off' && !player.shuffle) {
-        // stop at the end of the queue
-        if (player.index >= player.queue.length - 1) { updateMusicUI(); return; }
-        nextTrack();
-      } else {
-        nextTrack();
-      }
+    let lastSync = 0;
+    audio.addEventListener('timeupdate', () => {
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - lastSync < 900) return;
+      lastSync = now;
+      updateMusicUI();
     });
+    audio.addEventListener('ended', () => { advanceAfterEnd(); });
     audio.addEventListener('error', () => {
-      if (audio.src) TP.ui.toast('音频加载失败，请检查文件是否有效', { type: 'error' });
+      if (!audio.src) return;
+      // A decoded/load error while backgrounded should not silently kill the queue.
+      if (player.lastErrorAt && Date.now() - player.lastErrorAt < 1500) return;
+      player.lastErrorAt = Date.now();
+      if (document.hidden) { advanceAfterEnd(); return; }
+      TP.ui.toast('音频加载失败，请检查文件是否有效', { type: 'error' });
     });
+    // Some mobile browsers throttle `ended` while backgrounded; this watchdog keeps the queue moving.
+    let lastTickAt = 0;
+    let lastTickTime = 0;
+    setInterval(() => {
+      if (document.hidden) return;
+      const now = Date.now();
+      const t = audio.currentTime || 0;
+      lastTickAt = now;
+      lastTickTime = t;
+    }, 1000);
+    setInterval(() => {
+      if (!document.hidden) return;
+      if (!audio.src || audio.paused) return;
+      const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+      if (!duration) return;
+      if (duration - (audio.currentTime || 0) > 0.6) return;
+      if (player.advancingAt && Date.now() - player.advancingAt < 2500) return;
+      advanceAfterEnd();
+    }, 2000);
+  }
+
+  // Shared by the `ended` event and the background watchdog.
+  function advanceAfterEnd() {
+    const audio = audioEl();
+    const now = Date.now();
+    if (player.advancingAt && now - player.advancingAt < 1200) return;
+    player.advancingAt = now;
+    if (!player.queue.length) return;
+    if (player.repeat === 'one') {
+      try { audio.currentTime = 0; } catch (_) {}
+      audio.play().catch(() => {});
+      return;
+    }
+    if (player.repeat === 'off' && !player.shuffle) {
+      if (player.index >= player.queue.length - 1) {
+        if (!document.hidden) updateMusicUI();
+        return;
+      }
+      nextTrack();
+      return;
+    }
+    const wasPlaying = !audio.paused || document.hidden;
+    nextTrack();
+    if (wasPlaying && audio.paused) {
+      audio.play().catch(() => {
+        // Backgrounded autoplay was blocked: retry once the page is visible again.
+        player.pendingResume = true;
+      });
+    }
   }
 
   async function parseID3(file) {
@@ -552,5 +611,13 @@
     });
   }
 
-  TP.music = { player, refreshQueue, updateMusicUI, initAudioEvents, toggle: togglePlay, next: nextTrack, prev: prevTrack };
+  function resumeIfPending() {
+    const audio = audioEl();
+    if (!player.pendingResume) return;
+    if (!audio || !audio.src) return;
+    player.pendingResume = false;
+    audio.play().catch(() => {});
+  }
+
+  TP.music = { player, refreshQueue, updateMusicUI, initAudioEvents, toggle: togglePlay, next: nextTrack, prev: prevTrack, resumeIfPending };
 })();

@@ -28,6 +28,10 @@
       window.addEventListener('unhandledrejection', (e) => {
         console.error('Unhandled promise rejection:', e.reason);
       });
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        if (TP.music && TP.music.resumeIfPending) TP.music.resumeIfPending();
+      });
       if (!locked) dismissBoot(450);
       if (TP.announcement && TP.announcement.shouldShow()) {
         dismissBoot(0);
@@ -123,6 +127,9 @@
     };
     const render = async () => {
       if (!TP.music || rendering) return;
+      // Never touch the DOM while the user is typing: rebuilding the float on
+      // every tick can blur the chat input / dismiss the keyboard mid-message.
+      if (document.documentElement.classList.contains('keyboard-open')) return;
       rendering = true;
       try {
         const inMusic = TP.router.current && TP.router.current.name === 'music';
@@ -133,22 +140,43 @@
         try { party = await TP.db.getMeta('listenParty', null); } catch (_) {}
         const together = !!(party && Array.isArray(party.contactIds) && party.contactIds.length);
         const show = !!track && !inMusic && (!!(audio && audio.src) || together);
+        if (!show) el.dataset.signature = '';
         el.hidden = !show;
         if (!show) return;
         const playing = !!(audio && !audio.paused);
-        currentTrack = track;
+        const signature = `${track.id}|${track.cover || ''}|${playing}|${expanded}`;
         el.classList.toggle('expanded', expanded);
         el.classList.toggle('collapsed', !expanded);
-        el.innerHTML = `
-          <button class="music-float-core" data-music-float="core" aria-label="${TP.util.escAttr(track.title || '音乐')}">
-            <span class="music-float-cover" style="background-image:url('${TP.util.escAttr(track.cover || '')}')"></span>
-            <span class="music-float-pulse ${playing ? 'playing' : ''}"></span>
-          </button>
-          <span class="music-float-bar">
-            <button data-music-float="prev" aria-label="上一首">${TP.icon('prev', 17)}</button>
-            <button data-music-float="toggle" aria-label="${playing ? '暂停' : '播放'}">${TP.icon(playing ? 'pause' : 'play', 18)}</button>
-            <button data-music-float="next" aria-label="下一首">${TP.icon('next', 17)}</button>
-          </span>`;
+        if (currentTrack && el.dataset.signature === signature) return;
+        currentTrack = track;
+        el.dataset.signature = signature;
+        // Update in place so the capture-mode pointer listeners on the float stay valid.
+        let core = el.querySelector('[data-music-float="core"]');
+        if (!core) {
+          core = document.createElement('button');
+          core.className = 'music-float-core';
+          core.dataset.musicFloat = 'core';
+          core.innerHTML = '<span class="music-float-cover"></span><span class="music-float-pulse"></span>';
+          el.appendChild(core);
+        }
+        el.setAttribute('aria-label', track.title || '音乐');
+        core.setAttribute('aria-label', track.title || '音乐');
+        const cover = core.querySelector('.music-float-cover');
+        if (cover) cover.style.backgroundImage = `url("${track.cover || ''}")`;
+        const pulse = core.querySelector('.music-float-pulse');
+        if (pulse) pulse.classList.toggle('playing', playing);
+        let bar = el.querySelector('.music-float-bar');
+        if (!bar) {
+          bar = document.createElement('span');
+          bar.className = 'music-float-bar';
+          bar.innerHTML = `<button data-music-float="prev" aria-label="上一首">${TP.icon('prev', 17)}</button><button data-music-float="toggle" aria-label="播放或暂停">${TP.icon('play', 18)}</button><button data-music-float="next" aria-label="下一首">${TP.icon('next', 17)}</button>`;
+          el.appendChild(bar);
+        }
+        const toggleBtn = bar.querySelector('[data-music-float="toggle"]');
+        if (toggleBtn) {
+          toggleBtn.innerHTML = TP.icon(playing ? 'pause' : 'play', 18);
+          toggleBtn.setAttribute('aria-label', playing ? '暂停' : '播放');
+        }
       } finally {
         rendering = false;
       }
@@ -156,11 +184,12 @@
     let drag = null;
     let suppressClick = false;
     el.addEventListener('pointerdown', (e) => {
+      if (expanded) return;
       const core = e.target.closest('[data-music-float="core"]');
       if (!core || e.pointerType === 'mouse' && e.button !== 0) return;
       const rect = el.getBoundingClientRect();
-      drag = { startX: e.clientX, startY: e.clientY, left: rect.left, top: rect.top, moved: false };
-      core.setPointerCapture?.(e.pointerId);
+      drag = { startX: e.clientX, startY: e.clientY, left: rect.left, top: rect.top, moved: false, pointerId: e.pointerId, core };
+      try { core.setPointerCapture(e.pointerId); } catch (_) {}
     });
     el.addEventListener('pointermove', (e) => {
       if (!drag) return;
@@ -179,12 +208,16 @@
       el.style.right = 'auto';
       el.style.bottom = 'auto';
     });
-    el.addEventListener('pointerup', () => {
+    const endDrag = () => {
       if (!drag) return;
       const moved = drag.moved;
+      try { drag.core.releasePointerCapture?.(drag.pointerId); } catch (_) {}
       drag = null;
       if (moved) { savePosition(); suppressClick = true; setTimeout(() => { suppressClick = false; }, 60); }
-    });
+    };
+    el.addEventListener('pointerup', endDrag);
+    el.addEventListener('pointercancel', endDrag);
+    window.addEventListener('blur', endDrag);
     el.addEventListener('click', (e) => {
       if (suppressClick) return;
       const btn = e.target.closest('[data-music-float]');
@@ -202,6 +235,8 @@
         }
         el.classList.toggle('expanded', expanded);
         el.classList.toggle('collapsed', !expanded);
+        el.dataset.signature = '';
+        setTimeout(render, 40);
         return;
       }
       if (btn.dataset.musicFloat === 'prev') TP.music.prev();
