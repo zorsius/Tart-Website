@@ -22,6 +22,7 @@
     wallpaper: null,
     lockWallpaper: null,
     fontCss: '',
+    customFont: null,
     user: {
       name: '',
       bio: '',
@@ -196,6 +197,9 @@
     TP.settings.theme = ['system', 'light', 'dark'].includes(TP.settings.theme) ? TP.settings.theme : 'system';
     TP.settings.systemTextColor = TP.settings.systemTextColor === 'auto' || /^#[0-9a-f]{6}$/i.test(TP.settings.systemTextColor || '') ? (TP.settings.systemTextColor || 'auto') : 'auto';
     TP.settings.forumNetizenChance = Math.min(20, Math.max(10, Number(TP.settings.forumNetizenChance) || 15));
+    if (!TP.settings.customFont || typeof TP.settings.customFont !== 'object' || !String(TP.settings.customFont.dataUrl || '').startsWith('data:font')) {
+      TP.settings.customFont = null;
+    }
     TP.settings.lock = TP.settings.lock || { enabled: false, passwordHash: '', passwordLength: 0 };
     if (!Array.isArray(TP.settings.installedApps)) TP.settings.installedApps = null;
     if (TP.settings.homeOrder && !Array.isArray(TP.settings.homeOrder)) TP.settings.homeOrder = null;
@@ -321,6 +325,19 @@
       fontStyle.textContent = forceFontCss(TP.settings.fontCss).replace(/<\/style/gi, '<\\/style');
     } else if (fontStyle) {
       fontStyle.remove();
+    }
+    let fileFontStyle = document.getElementById('fontFileCss');
+    if (TP.settings.customFont && TP.settings.customFont.dataUrl) {
+      if (!fileFontStyle) {
+        fileFontStyle = document.createElement('style');
+        fileFontStyle.id = 'fontFileCss';
+        document.head.appendChild(fileFontStyle);
+      }
+      const font = TP.settings.customFont;
+      const format = font.format === 'opentype' ? 'opentype' : 'truetype';
+      fileFontStyle.textContent = `@font-face { font-family: "TartUploadedFont"; src: url("${font.dataUrl}") format("${format}"); font-display: swap; }\nhtml body, html body * { font-family: "TartUploadedFont", -apple-system, "PingFang SC", sans-serif !important; }`;
+    } else if (fileFontStyle) {
+      fileFontStyle.remove();
     }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', mode === 'dark' ? '#0a0b10' : '#eceef5');

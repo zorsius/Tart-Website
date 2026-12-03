@@ -19,6 +19,84 @@
     return `<span class="setting-icon" style="--tint-a:${a};--tint-b:${b};width:${size}px;height:${size}px">${TP.icon(name, Math.round(size * 0.56))}</span>`;
   }
 
+  function validFontBytes(input) {
+    const data = input instanceof Uint8Array ? input : new Uint8Array(input || []);
+    if (data.byteLength < 4) return false;
+    const tag = new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(0, false);
+    return tag === 0x00010000 || tag === 0x74727565 || tag === 0x4f54544f || tag === 0x74746366;
+  }
+
+  async function inflateZipEntry(bytes) {
+    if (!window.DecompressionStream) throw new Error('当前浏览器不支持解压此 zip，请直接选择 .ttf 文件');
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  async function fontFromZip(buffer) {
+    const view = new DataView(buffer);
+    const bytes = new Uint8Array(buffer);
+    let eocd = -1;
+    const min = Math.max(0, buffer.byteLength - 65557);
+    for (let i = buffer.byteLength - 22; i >= min; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('这个 zip 无法识别');
+    const count = view.getUint16(eocd + 10, true);
+    let p = view.getUint32(eocd + 16, true);
+    const decoder = new TextDecoder('utf-8');
+    for (let i = 0; i < count && p + 46 <= buffer.byteLength; i++) {
+      if (view.getUint32(p, true) !== 0x02014b50) break;
+      const flags = view.getUint16(p + 8, true);
+      const method = view.getUint16(p + 10, true);
+      const compSize = view.getUint32(p + 20, true);
+      const nameLen = view.getUint16(p + 28, true);
+      const extraLen = view.getUint16(p + 30, true);
+      const commentLen = view.getUint16(p + 32, true);
+      const localOffset = view.getUint32(p + 42, true);
+      const name = decoder.decode(bytes.slice(p + 46, p + 46 + nameLen));
+      p += 46 + nameLen + extraLen + commentLen;
+      if (flags & 1 || !/\.(ttf|otf)$/i.test(name) || /(^|\/)__MACOSX\//.test(name)) continue;
+      if (view.getUint32(localOffset, true) !== 0x04034b50) continue;
+      const localNameLen = view.getUint16(localOffset + 26, true);
+      const localExtraLen = view.getUint16(localOffset + 28, true);
+      const start = localOffset + 30 + localNameLen + localExtraLen;
+      const compressed = bytes.slice(start, start + compSize);
+      let data;
+      if (method === 0) data = compressed;
+      else if (method === 8) data = await inflateZipEntry(compressed);
+      else continue;
+      if (validFontBytes(data)) return { data, fileName: name.split('/').pop() };
+    }
+    throw new Error('zip 里没有找到可用的 .ttf 字体文件');
+  }
+
+  async function readFontFile(file) {
+    if (!/\.(ttf|otf|zip)$/i.test(file.name || '')) throw new Error('请选择 .ttf 或 .zip 字体文件');
+    if (file.size > 30 * 1024 * 1024) throw new Error('字体文件不能超过 30 MB');
+    const buffer = await file.arrayBuffer();
+    let data;
+    let fileName = file.name;
+    if (/\.zip$/i.test(file.name)) {
+      const found = await fontFromZip(buffer);
+      data = found.data;
+      fileName = found.fileName;
+    } else {
+      data = new Uint8Array(buffer);
+    }
+    if (!validFontBytes(data)) throw new Error('这不是有效的 TTF / OTF 字体文件');
+    const ext = /\.otf$/i.test(fileName) ? 'otf' : 'ttf';
+    const mime = ext === 'otf' ? 'font/otf' : 'font/ttf';
+    const dataUrl = await TP.files.blobToDataURL(new Blob([data], { type: mime }));
+    return {
+      name: fileName.replace(/\.(ttf|otf)$/i, ''),
+      fileName,
+      format: ext === 'otf' ? 'opentype' : 'truetype',
+      mime,
+      size: data.byteLength,
+      dataUrl
+    };
+  }
+
   // 清空数据但保留公用系统 emoji 字卡；分组、角色与其余字卡全部清除。
   async function clearAllDataKeepSystemEmoji({ resetSettings = false } = {}) {
     const stores = ['contacts', 'messages', 'photos', 'music', 'moments', 'letters', 'weibo', 'worldbook', 'stickers', 'divinations', 'locks', 'netizens', 'groups'];
@@ -413,6 +491,21 @@
           </section>
 
           <section class="setting-group">
+            <h2 class="group-title">导入本地字体</h2>
+            <div class="font-css-card font-file-card">
+              <div class="font-file-info">
+                <span class="font-file-icon">${TP.icon('file', 18)}</span>
+                <div><strong id="customFontName">${s.customFont?.name ? esc(s.customFont.name) : '还没有导入字体'}</strong><small>${s.customFont?.fileName ? esc(s.customFont.fileName) : '支持手机选择 .ttf 文件，或包含 .ttf 的 .zip 压缩包'}</small></div>
+              </div>
+              <div class="wallpaper-actions">
+                <button class="btn btn-secondary btn-sm" id="importFontFile">${TP.icon('upload', 16)} 选择字体文件</button>
+                <button class="btn btn-ghost btn-sm danger-text" id="clearFontFile" ${s.customFont ? '' : 'hidden'}>移除字体</button>
+              </div>
+            </div>
+            <p class="group-note">字体文件只保存在本机浏览器；导入后会应用到全站。移除后恢复默认字体。</p>
+          </section>
+
+          <section class="setting-group">
             <h2 class="group-title">字体自定义 CSS</h2>
             <div class="font-css-card">
               <textarea id="fontCss" spellcheck="false" placeholder="/* 可以只写属性，例如：\nfont-family: "Songti SC", serif;\nletter-spacing: 0.5px;\n\n也可以写完整规则：\nbody, .bubble, .chat-title { font-family: Georgia, serif; }\n*/">${esc(s.fontCss || '')}</textarea>
@@ -462,6 +555,29 @@
         });
       });
       root.querySelector('#clearFontCss')?.addEventListener('click', () => { root.querySelector('#fontCss').value = ''; });
+      root.querySelector('#importFontFile')?.addEventListener('click', async () => {
+        const files = await TP.files.pickFiles({ accept: '.ttf,.otf,.zip,font/ttf,font/otf,application/zip' });
+        if (!files[0]) return;
+        try {
+          const font = await readFontFile(files[0]);
+          await TP.theme.updateSettings({ customFont: font });
+          const nameEl = root.querySelector('#customFontName');
+          if (nameEl) nameEl.textContent = font.name;
+          const clearBtn = root.querySelector('#clearFontFile');
+          if (clearBtn) clearBtn.hidden = false;
+          TP.ui.toast(`字体「${font.name}」已应用`, { type: 'success' });
+        } catch (err) {
+          TP.ui.toast(err.message || '字体导入失败', { type: 'error' });
+        }
+      });
+      root.querySelector('#clearFontFile')?.addEventListener('click', async () => {
+        await TP.theme.updateSettings({ customFont: { dataUrl: '', name: '', fileName: '', format: '', size: 0 } });
+        const nameEl = root.querySelector('#customFontName');
+        if (nameEl) nameEl.textContent = '还没有导入字体';
+        const clearBtn = root.querySelector('#clearFontFile');
+        if (clearBtn) clearBtn.hidden = true;
+        TP.ui.toast('已恢复默认字体', { type: 'success' });
+      });
       const textPicker = root.querySelector('#systemTextColorPicker');
       const customTextOption = root.querySelector('.text-color-custom');
       const selectTextColor = (value, custom = false) => {
@@ -1076,7 +1192,7 @@
         ['一起听', '音乐 App 可邀请一位或多位角色一起听，角色固定 50% 接受；聊天中角色也会按概率发出一起听邀请。'],
         ['AI', '仅用于中文翻译、Tart论坛网友发言 / 评论以及网友的世界书背景；需要在「设置 → AI 设置」填写接口、模型与 API 密钥；角色回复、群聊、回信与角色论坛内容不会调用 AI。'],
         ['音乐 / 相册 / 信箱 / 心灵求索', '本地音乐导入与播放、相册收藏与壁纸、角色主动来信与寄出后 5 小时回信、塔罗与雷诺曼占卜记录。'],
-        ['设置与安全', '点击即生效的跟随系统 / 日间 / 夜间显示模式、系统文字颜色色板、底部软件栏与软件图标毛玻璃材质、主屏与锁屏自定义背景、自定义 CSS、4–8 位数字锁屏密码、通知与后台保活、系统通知、视频通话邀请通知、备份导入导出（仅 .json）与网站公告。'],
+        ['设置与安全', '点击即生效的跟随系统 / 日间 / 夜间显示模式、系统文字颜色色板、本机 .ttf/.zip 字体导入、底部软件栏与软件图标毛玻璃材质、主屏与锁屏自定义背景、自定义 CSS、4–8 位数字锁屏密码、通知与后台保活、系统通知、视频通话邀请通知、备份导入导出（仅 .json）与网站公告。'],
         ['存储', '所有角色、字卡、聊天、相册、音乐、论坛、朋友圈、锁屏与设置均存储在浏览器本地 IndexedDB；清理浏览器数据会删除全部内容，建议定期备份。']
       ];
       return {
