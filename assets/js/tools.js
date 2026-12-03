@@ -942,7 +942,22 @@
         };
         if (!TP.cardlib.isDuplicate([...existing, ...rows], row, { scope, ownerId, kind })) rows.push(row);
       }
-      if (!rows.length) { TP.ui.toast(`这些${imageLabel}已经添加过了`, { type: 'error' }); return; }
+      if (!rows.length) {
+        const force = await TP.ui.dialog({
+          title: `这些${imageLabel}已经添加过了`,
+          message: '检测到所有图片都与现有内容重复。如果确认不是误判，可以仍然添加一份。',
+          confirmText: '仍然添加'
+        });
+        if (!force) return;
+        images.forEach(img => {
+          rows.push({
+            id: uid(kind === 'avatar' ? 'avatar_card' : 'sticker_card'),
+            scope, ownerId: scope === 'character' ? ownerId : '',
+            kind, groupId: group, front: img.name || imageLabel,
+            back: '', dataUrl: img.dataUrl, createdAt: Date.now() + rows.length
+          });
+        });
+      }
       await TP.db.bulkPut('cards', rows);
       handle.close();
       TP.ui.toast(`已添加 ${rows.length} 张${imageLabel}${rows.length < images.length ? `，跳过 ${images.length - rows.length} 张重复图片` : ''}`, { type: 'success', duration: 2600 });
@@ -1146,9 +1161,36 @@
       rows.push(row);
     }
     if (!rows.length) {
-      TP.ui.toast('这些字卡都已经存在，已自动跳过', { type: 'error' });
-      return;
+      const force = await TP.ui.dialog({
+        title: '这些字卡已经存在',
+        message: '检测到所有字卡都与现有内容重复。如果确认不是误判，可以仍然导入一份副本。',
+        confirmText: '仍然导入'
+      });
+      if (!force) return;
+      for (const item of items) {
+        if (rows.length >= 2000) break;
+        const source = typeof item === 'string' ? { front: item } : item;
+        if (!source || typeof source !== 'object') continue;
+        const frontKeys = kind === 'note'
+          ? ['front', 'title', '标题', 'name', '名称', '正面', 'text', '内容']
+          : kind === 'pat'
+            ? ['front', 'action', '动作', 'text', '内容', 'title', '标题']
+            : ['front', '正面', 'text', '内容', 'title', '标题', 'word', 'name'];
+        const backKeys = kind === 'note'
+          ? ['back', 'content', 'body', '备注', '内容', 'answer', '答案', '背面']
+          : ['back', '背面', 'answer', '答案', 'note', '备注', 'content', '内容'];
+        const front = String(jsonValue(source, frontKeys) || '').trim();
+        if (!front) continue;
+        rows.push({
+          id: uid('card'), scope, ownerId: scope === 'character' ? ownerId : '',
+          kind, groupId: groupId || null, front,
+          back: String(jsonValue(source, backKeys) || '').trim(),
+          tag: String(jsonValue(source, ['tag', '标签', 'tags']) || '').trim(),
+          createdAt: Date.now() + rows.length
+        });
+      }
     }
+    if (!rows.length) { TP.ui.toast('没有可导入的字卡', { type: 'error' }); return; }
     await TP.db.bulkPut('cards', rows);
     const targetLabel = groupId ? `「${groupName || '当前分组'}」` : '「未分组」';
     TP.ui.toast(`已导入 ${rows.length} 张字卡到${targetLabel}`, { type: 'success', duration: 3200 });
@@ -1207,7 +1249,21 @@
         };
         if (!TP.cardlib.isDuplicate([...existing, ...rows], row, { scope, ownerId, kind })) rows.push(row);
       }
-      if (!rows.length) { TP.ui.toast('这些字卡都已经存在了，已自动跳过', { type: 'error' }); return; }
+      if (!rows.length) {
+        const force = await TP.ui.dialog({
+          title: '这些字卡已经存在',
+          message: '检测到所有字卡都与现有内容重复。如果确认不是误判，可以仍然导入一份副本。',
+          confirmText: '仍然导入'
+        });
+        if (!force) return;
+        items.forEach(item => {
+          rows.push({
+            id: uid('card'), scope, ownerId: scope === 'character' ? ownerId : '',
+            kind, groupId: group, front: item.front, back: item.back,
+            createdAt: Date.now() + rows.length
+          });
+        });
+      }
       await TP.db.bulkPut('cards', rows);
       handle.close();
       TP.ui.toast(`成功导入 ${rows.length} 张${meta.label}字卡${rows.length < items.length ? `，跳过 ${items.length - rows.length} 张重复字卡` : ''}`, { type: 'success', duration: 2600 });

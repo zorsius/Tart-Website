@@ -1,13 +1,22 @@
 (function () {
   const TP = window.TP;
-  const state = { audio: null, audioUrl: null, pipVideo: null, pipStream: null, armed: false };
+  const state = { audio: null, audioUrl: null, pipVideo: null, pipStream: null, armed: false, sw: null };
+
+  function registerSW() {
+    if (!('serviceWorker' in navigator)) return Promise.resolve(null);
+    if (state.sw) return Promise.resolve(state.sw);
+    state.sw = navigator.serviceWorker.register('sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .catch(() => { state.sw = null; return null; });
+    return state.sw;
+  }
 
   function cfg() {
     return TP.settings?.notify || { background: false, keepAlive: 'silent', system: true, videoCall: true };
   }
 
   function notificationSupported() {
-    return typeof window.Notification !== 'undefined';
+    return typeof window.Notification !== 'undefined' && ('serviceWorker' in navigator || typeof window.Notification === 'function');
   }
 
   async function requestPermission() {
@@ -35,7 +44,10 @@
   }
 
   function stopKeepAlive() {
-    if (state.audio) { try { state.audio.pause(); } catch (_) {} }
+    if (state.audio) {
+      try { state.audio.pause(); } catch (_) {}
+      try { state.audio.remove(); } catch (_) {}
+    }
     if (state.audioUrl) { try { URL.revokeObjectURL(state.audioUrl); } catch (_) {} }
     state.audio = null; state.audioUrl = null;
     if (state.pipVideo) {
@@ -53,7 +65,12 @@
       try {
         state.audioUrl = silentWavUrl();
         const audio = new Audio(state.audioUrl);
-        audio.loop = true; audio.volume = 0; audio.preload = 'auto';
+        audio.loop = true;
+        audio.volume = 0.001;
+        audio.preload = 'auto';
+        audio.setAttribute('playsinline', '');
+        audio.style.cssText = 'position:fixed;left:-4px;top:-4px;width:1px;height:1px;opacity:0.01;pointer-events:none';
+        document.body.appendChild(audio);
         state.audio = audio;
         await audio.play().catch(() => {});
       } catch (_) {}
@@ -97,19 +114,24 @@
         TP.ui?.toast('系统通知权限未开启，仍会保持后台保活', { type: 'error', duration: 3000 });
       }
     }
+    if (userGesture) await registerSW();
     if (userGesture) await startKeepAlive(c.keepAlive);
-    else if (c.keepAlive === 'silent') armAutoStart();
+    else {
+      await registerSW();
+      armAutoStart();
+    }
   }
 
   function armAutoStart() {
     if (state.armed) return;
     const c = cfg();
-    if (!c.background || c.keepAlive !== 'silent') return;
+    if (!c.background) return;
     state.armed = true;
+    const mode = c.keepAlive === 'pip' ? 'pip' : 'silent';
     const start = async () => {
       document.removeEventListener('pointerdown', start, true);
       document.removeEventListener('keydown', start, true);
-      if (cfg().background) await startKeepAlive('silent');
+      if (cfg().background) await startKeepAlive(cfg().keepAlive === 'pip' ? 'pip' : mode);
     };
     document.addEventListener('pointerdown', start, true);
     document.addEventListener('keydown', start, true);
@@ -125,24 +147,47 @@
     return String(message.text || '新消息').replace(/\s+/g, ' ').slice(0, 100);
   }
 
-  function sendNotification(title, body, tag) {
+  async function sendNotification(title, body, tag) {
     if (!notificationSupported() || Notification.permission !== 'granted') return false;
+    const registration = await registerSW();
+    const icon = registration ? new URL('assets/icons/tart-icon-192.png', registration.scope).href : 'assets/icons/tart-icon-192.png';
+    const badge = registration ? new URL('assets/icons/tart-icon-32.png', registration.scope).href : 'assets/icons/tart-icon-32.png';
+    if (registration && typeof registration.showNotification === 'function') {
+      try {
+        await registration.showNotification(title, {
+          body,
+          tag,
+          renotify: true,
+          icon,
+          badge,
+          data: { url: './' }
+        });
+        return true;
+      } catch (_) {}
+    }
     try {
-      const n = new Notification(title, { body, tag, icon: undefined, silent: false });
+      const n = new Notification(title, { body, tag, icon, silent: false });
       n.onclick = () => { try { window.focus(); n.close(); } catch (_) {} };
       return true;
     } catch (_) { return false; }
   }
 
+  function isActiveChat(contact) {
+    const route = TP.router?.current;
+    return !document.hidden && route?.name === 'chat' && route.params?.id === contact.id;
+  }
+
   function onRoleMessage(contact, message) {
     const c = cfg();
-    if (!c.background || !c.system || !document.hidden) return;
+    if (!c.background || !c.system) return;
+    if (isActiveChat(contact)) return;
     sendNotification(`${contact.name || '角色'} · Tart`, bodyOf(message), `tart-msg-${message.id}`);
   }
 
   function videoCallInvite(contact) {
     const c = cfg();
-    if (!c.videoCall || !document.hidden) return;
+    if (!c.videoCall) return;
+    if (isActiveChat(contact)) return;
     sendNotification(`${contact.name || '角色'} 邀请你视频通话`, '打开 Tart 查看视频通话邀请', `tart-call-${contact.id}-${Date.now()}`);
   }
 
@@ -150,12 +195,23 @@
     sendNotification('Tart · 已读不回', `【${contact.name || '角色'}已读不回】`, `tart-read-${contact.id}-${Date.now()}`);
   }
 
+  async function init() {
+    await registerSW();
+    if (cfg().background) armAutoStart();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || !state.audio || !cfg().background) return;
+    if (state.audio.paused) state.audio.play().catch(() => {});
+  });
+
   async function test() {
     const permission = await requestPermission();
     if (permission !== 'granted') { TP.ui?.toast('浏览器没有授予通知权限', { type: 'error' }); return; }
-    sendNotification('Tart 通知测试', '如果你看到这条通知，系统通知已经开启。', `tart-test-${Date.now()}`);
+    await registerSW();
+    await sendNotification('Tart 通知测试', '如果你看到这条通知，系统通知已经开启。', `tart-test-${Date.now()}`);
     TP.ui?.toast('测试通知已发送', { type: 'success' });
   }
 
-  TP.notify = { cfg, apply, armAutoStart, startKeepAlive, stopKeepAlive, requestPermission, notificationSupported, onRoleMessage, videoCallInvite, readNoReply, test };
+  TP.notify = { cfg, apply, init, armAutoStart, startKeepAlive, stopKeepAlive, requestPermission, notificationSupported, onRoleMessage, videoCallInvite, readNoReply, test };
 })();

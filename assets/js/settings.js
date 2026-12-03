@@ -806,7 +806,7 @@
                   <span class="toggle"><input type="checkbox" id="notifyVideoCall" ${n.videoCall ? 'checked' : ''}><span class="toggle-track"></span></span>
                 </label>
               </div>
-              <p class="form-hint">${TP.icon('shield', 14)} ${supported ? '浏览器通知权限会在保存时请求。页面关闭后，本站不会在后台继续运行。' : '当前浏览器不支持系统通知，仅可使用后台保活。'}</p>
+              <p class="form-hint">${TP.icon('shield', 14)} ${supported ? '浏览器通知权限会在保存时请求。iPhone / iPad 需要先把网站添加到主屏幕；安卓后台保活受系统省电策略影响，不能保证页面完全关闭后仍持续运行。' : '当前浏览器不支持系统通知，仅可使用后台保活。'}</p>
               <div class="notify-actions"><button type="button" class="btn btn-secondary" id="testNotify">${TP.icon('bell', 15)} 测试通知</button><button type="submit" class="btn btn-primary">保存通知设置</button></div>
             </form>
             <div class="settings-bottom-space"></div>
@@ -830,6 +830,8 @@
           system: root.querySelector('#notifySystem').checked,
           videoCall: root.querySelector('#notifyVideoCall').checked
         };
+        // Must run while the submit click is still the active user gesture (iOS PWA).
+        if (notify.system && TP.notify) await TP.notify.requestPermission();
         await TP.theme.updateSettings({ notify });
         if (TP.notify) await TP.notify.apply({ userGesture: true });
         TP.ui.toast(notify.background ? '通知设置已保存，正在尝试启动后台保活' : '通知设置已保存', { type: 'success' });

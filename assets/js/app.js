@@ -39,7 +39,10 @@
         TP.mail.maybeProactiveLetters();
         TP.mail.startLetterHeartbeat();
       }
-      if (TP.notify) TP.notify.armAutoStart();
+      if (TP.notify) {
+        TP.notify.init();
+        TP.notify.armAutoStart();
+      }
     } catch (err) {
       console.error('Boot failed:', err);
       let boot = document.getElementById('bootScreen');
