@@ -21,6 +21,7 @@
     forumIntervalMax: 60,
     wallpaper: null,
     lockWallpaper: null,
+    fontCss: '',
     user: {
       name: '',
       bio: '',
@@ -261,6 +262,21 @@
     return mode;
   }
 
+  function forceFontCss(css) {
+    let source = String(css || '').trim();
+    if (source && !source.includes('{')) source = `html, body, * { ${source} }`;
+    const scoped = source.replace(/([^{}]+)\{/g, (match, selector) => {
+      const sel = selector.trim();
+      if (!sel || sel.startsWith('@')) return match;
+      return `${sel} {`;
+    });
+    return scoped.replace(/([a-zA-Z-]+)\s*:\s*([^;{}]+)(;|(?=}))/g, (match, prop, value, end) => {
+      const val = value.trim();
+      if (!val || /!important/i.test(val)) return match;
+      return `${prop}: ${val} !important${end === ';' ? ';' : ''}`;
+    });
+  }
+
   function applyTheme() {
     if (!TP.settings) return;
     const root = document.documentElement;
@@ -295,6 +311,17 @@
     }
     const oldStyle = document.getElementById('customUserCss');
     if (oldStyle) oldStyle.remove();
+    let fontStyle = document.getElementById('fontUserCss');
+    if (TP.settings.fontCss && String(TP.settings.fontCss).trim()) {
+      if (!fontStyle) {
+        fontStyle = document.createElement('style');
+        fontStyle.id = 'fontUserCss';
+        document.head.appendChild(fontStyle);
+      }
+      fontStyle.textContent = forceFontCss(TP.settings.fontCss).replace(/<\/style/gi, '<\\/style');
+    } else if (fontStyle) {
+      fontStyle.remove();
+    }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', mode === 'dark' ? '#0a0b10' : '#eceef5');
   }

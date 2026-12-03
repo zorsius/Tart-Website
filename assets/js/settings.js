@@ -115,6 +115,7 @@
       if (contact.bubbleCss) { delete contact.bubbleCss; changed = true; }
       if (changed) await TP.db.put('contacts', contact);
     }
+    await TP.theme.updateSettings({ fontCss: '' });
     TP.ui.toast('所有聊天美化已恢复初始状态', { type: 'success' });
     TP.router.refresh();
   }
@@ -411,6 +412,19 @@
             <p class="group-note">只用于开启锁屏后的密码界面。</p>
           </section>
 
+          <section class="setting-group">
+            <h2 class="group-title">字体自定义 CSS</h2>
+            <div class="font-css-card">
+              <textarea id="fontCss" spellcheck="false" placeholder="/* 可以只写属性，例如：\nfont-family: "Songti SC", serif;\nletter-spacing: 0.5px;\n\n也可以写完整规则：\nbody, .bubble, .chat-title { font-family: Georgia, serif; }\n*/">${esc(s.fontCss || '')}</textarea>
+              <div class="font-css-preview"><strong>字体预览</strong><p>这是你和他们之间的共同小世界。</p></div>
+              <div class="css-editor-actions">
+                <span class="css-hint">只作用于本机 · 保存后全站字体生效</span>
+                <button class="btn btn-ghost btn-sm" id="clearFontCss">恢复默认</button>
+              </div>
+            </div>
+            <p class="group-note">可直接粘贴 font-family 等属性，也可写完整 CSS 选择器。留空保存会恢复网站默认字体。</p>
+          </section>
+
           <section class="appearance-save">
             <p>${TP.icon('check', 14)} 显示模式已可即时切换；点击保存后，其余外观设置会立即应用在主屏幕。</p>
             <button class="btn btn-primary btn-block" id="saveAppearance">保存并应用此美化</button>
@@ -429,6 +443,7 @@
         iconStyle: TP.settings.iconStyle,
         wallpaper: TP.settings.wallpaper,
         lockWallpaper: TP.settings.lockWallpaper,
+        fontCss: TP.settings.fontCss || ''
       };
       const select = (selector, activeAttr, value) => {
         root.querySelectorAll(selector).forEach(el => el.classList.toggle('selected', el.dataset[activeAttr] === value));
@@ -446,6 +461,7 @@
           select('[data-wheel-side]', 'wheelSide', draft.appWheelSide);
         });
       });
+      root.querySelector('#clearFontCss')?.addEventListener('click', () => { root.querySelector('#fontCss').value = ''; });
       const textPicker = root.querySelector('#systemTextColorPicker');
       const customTextOption = root.querySelector('.text-color-custom');
       const selectTextColor = (value, custom = false) => {
@@ -551,6 +567,7 @@
           iconStyle: draft.iconStyle,
           wallpaper: draft.wallpaper,
           lockWallpaper: draft.lockWallpaper,
+          fontCss: root.querySelector('#fontCss').value.trim()
         });
         TP.ui.toast('美化设置已保存并应用', { type: 'success' });
         setTimeout(() => TP.router.home(), 320);
