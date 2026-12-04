@@ -754,3 +754,9 @@ html.keyboard-open .chat-scroll { overscroll-behavior: contain; }
   border-radius: 0 !important;
 }
 .bubble.bubble-sticker::before { display: none !important; }
+/* iOS WebKit is unstable when dozens of chat bubbles / bars use backdrop blur. */
+html.ios-safe .chat-view,
+html.ios-safe .chat-view * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
