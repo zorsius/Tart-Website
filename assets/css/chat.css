@@ -756,7 +756,11 @@ html.keyboard-open .chat-scroll { overscroll-behavior: contain; }
 .bubble.bubble-sticker::before { display: none !important; }
 /* iOS WebKit is unstable when dozens of chat bubbles / bars use backdrop blur. */
 html.ios-safe .chat-view,
-html.ios-safe .chat-view * {
+html.ios-safe .chat-view::before,
+html.ios-safe .chat-view::after,
+html.ios-safe .chat-view *,
+html.ios-safe .chat-view *::before,
+html.ios-safe .chat-view *::after {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   -webkit-filter: none !important;
@@ -768,4 +772,13 @@ html.ios-safe .chat-view.chat-view::after {
   -webkit-filter: none !important;
   filter: none !important;
   transform: none !important;
+}
+.group-load-earlier {
+  align-self: center;
+  margin: 6px auto 10px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(127, 127, 140, 0.12);
+  color: var(--text-2);
+  font-size: 10px;
 }
