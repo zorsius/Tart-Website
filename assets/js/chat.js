@@ -867,6 +867,7 @@
       return `${prop}: ${val} !important${end === ';' ? ';' : ''}`;
     });
   }
+  const BUBBLE_TYPE_GUARD = '.bubble.message:not(.bubble-sticker):not(.bubble-media):not(.bubble-emoji-alone):not(.bubble-survey):not(.bubble-listen)';
 
   function quoteHTML(quote) {
     if (!quote) return '';
@@ -1334,8 +1335,11 @@
         <p>${esc(contact.signature || contact.persona || '你们的故事，从这里开始。')}</p>
         <span class="empty-tip">说第一句话吧</span>
       </div>`;
+      // Bubble CSS goes through the same guarded base rule so hand-written
+      // overrides still win against the bundled stylesheet, while stickers
+      // keep their squared look.
       const customBubbleStyle = contact.bubbleCss
-        ? `<style id="chatBubbleCustomCss">${forceBubbleCss(contact.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>`
+        ? `<style id="chatBubbleCustomCss">${[`${BUBBLE_TYPE_GUARD} { padding: revert !important; background: revert !important; box-shadow: revert !important; border-radius: revert !important; }`, forceBubbleCss(contact.bubbleCss)].join('\n').replace(/<\/style/gi, '<\\/style')}</style>`
         : '';
       const html = `<div class="app-view chat-view ${locked ? 'chat-locked' : ''}" ${customBg}>
         ${customBubbleStyle}
