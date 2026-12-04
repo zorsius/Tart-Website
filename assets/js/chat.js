@@ -878,7 +878,7 @@
     const req = message.meta?.requesterName || '对方';
     const target = message.meta?.targetName || '另一个联系人';
     if (!lock) {
-      return `<div class="system-card lock-card ended"><div class="lock-card-head">${TP.icon('lock', 20)}<strong>聊天锁定</strong></div><p>这条锁定请求已失效。</p></div>`;
+      return `<div class="system-card lock-card ended" data-mid="${escAttr(message.id)}"><div class="lock-card-head">${TP.icon('lock', 20)}<strong>聊天锁定</strong></div><p>这条锁定请求已失效。</p></div>`;
     }
     let statusHTML = '';
     let actionsHTML = '';
@@ -891,7 +891,7 @@
     } else {
       statusHTML = `<p>这段聊天锁定已结束。</p>`;
     }
-    return `<div class="system-card lock-card ${esc(lock.status)}">
+    return `<div class="system-card lock-card ${esc(lock.status)}" data-mid="${escAttr(message.id)}">
       <div class="lock-card-head">${TP.icon(lock.status === 'active' ? 'lock' : 'unlock', 20)}<strong>${lock.status === 'active' ? '聊天已锁定' : '聊天锁定申请'}</strong></div>
       ${statusHTML}${actionsHTML}
     </div>`;
@@ -923,16 +923,16 @@
       const addReq = message.meta?.roleAddRequest && !message.meta?.roleAddResolved
         ? `<span class="system-inline-actions"><button class="system-inline-btn" data-role-add-approve="${escAttr(message.id)}">同意</button><button class="system-inline-btn ghost" data-role-add-decline="${escAttr(message.id)}">拒绝</button></span>`
         : '';
-      return `<div class="system-line ${avatarBtn || addReq ? 'role-request-line' : ''}"><span>${esc(message.text)}</span>${avatarBtn}${addReq}</div>`;
+      return `<div class="system-line ${avatarBtn || addReq ? 'role-request-line' : ''}" data-mid="${escAttr(message.id)}"><span>${esc(message.text)}</span>${avatarBtn}${addReq}</div>`;
     }
     if (message.type === 'lock') {
       return lockCardHTML(message, locks);
     }
     if (message.type === 'pat' && message.sender !== 'user') {
-      return `<div class="system-line pat-line"><span>${esc(displayName(contact))} 拍了拍你${message.text ? ` · ${esc(message.text)}` : ''}</span></div>`;
+      return `<div class="system-line pat-line" data-mid="${escAttr(message.id)}"><span>${esc(displayName(contact))} 拍了拍你${message.text ? ` · ${esc(message.text)}` : ''}</span></div>`;
     }
     if (message.type === 'pat' && message.sender === 'user') {
-      return `<div class="system-line pat-line"><span>你 拍了拍 ${esc(displayName(contact))}${message.text ? ` · ${esc(message.text)}` : ''}</span></div>`;
+      return `<div class="system-line pat-line" data-mid="${escAttr(message.id)}"><span>你 拍了拍 ${esc(displayName(contact))}${message.text ? ` · ${esc(message.text)}` : ''}</span></div>`;
     }
     if (message.type === 'listen' && message.sender !== 'user') {
       return `<div class="msg-row theirs listen-row" data-mid="${escAttr(message.id)}">${TP.ui.avatar(contact, 36, 'msg-avatar')}<div class="msg-stack"><div class="bubble bubble-listen">${TP.icon('headphones', 18)}<div><strong>一起听邀请</strong><p>${esc(message.text || '要不要一起听会儿歌？')}</p><button class="listen-open-btn" data-chat-listen="1">去音乐里一起听</button></div></div></div></div>`;
@@ -1412,14 +1412,32 @@
         const freshBehavior = contact.behavior || {};
         const reject = clamp(video ? (freshBehavior.rejectVideoChance ?? 8) : (freshBehavior.rejectVoiceChance ?? 8), 5, 10);
         if (Math.random() * 100 < reject) {
+          // A toast is enough; do not leave a persistent system line that can be
+          // mistaken for a missed incoming call.
           TP.ui.toast(`${contact.name} 拒绝了这次${video ? '视频' : '语音'}通话`, { type: 'error', icon: 'phone' });
-          TP.chatEngine.addSystem(contact.id, `${contact.name} 拒绝了你的${video ? '视频' : '语音'}通话。`);
           return;
         }
         openCallScreen(contact, video);
       }
-      root.querySelector('#chatVoiceCall')?.addEventListener('click', () => startUserCall(false));
-      root.querySelector('#chatVideoCall')?.addEventListener('click', () => startUserCall(true));
+      function bindCallButton(btn, video) {
+        if (!btn) return;
+        let armed = false;
+        btn.addEventListener('pointerdown', () => { armed = true; });
+        btn.addEventListener('pointerup', () => {
+          if (!armed) return;
+          armed = false;
+          startUserCall(video);
+        });
+        btn.addEventListener('pointercancel', () => { armed = false; });
+        btn.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            startUserCall(video);
+          }
+        });
+      }
+      bindCallButton(root.querySelector('#chatVoiceCall'), false);
+      bindCallButton(root.querySelector('#chatVideoCall'), true);
       const scroll = root.querySelector('#chatScroll');
       const messagesEl = root.querySelector('#chatMessages');
       messagesEl.addEventListener('click', async (e) => {
