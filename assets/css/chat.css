@@ -782,3 +782,19 @@ html.ios-safe .chat-view.chat-view::after {
   color: var(--text-2);
   font-size: 10px;
 }
+/* iOS call screens are rendered outside .chat-view; their background blur and
+   glass buttons can crash WebKit during a call or video call. */
+html.ios-safe .call-screen,
+html.ios-safe .call-screen *,
+html.ios-safe .call-screen *::before,
+html.ios-safe .call-screen *::after,
+html.ios-safe .call-mini,
+html.ios-safe .call-mini * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-filter: none !important;
+  filter: none !important;
+}
+html.ios-safe .call-bg {
+  transform: none !important;
+}
