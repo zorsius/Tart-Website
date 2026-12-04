@@ -35,8 +35,8 @@
   display: grid;
   grid-template-columns: 64px 1fr 64px;
   align-items: flex-end;
-  min-height: 102px;
-  padding: calc(54px + 4px) 9px 8px;
+  min-height: 62px;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 9px 8px;
   background: var(--chrome-bg);
   -webkit-backdrop-filter: var(--chrome-blur);
   backdrop-filter: var(--chrome-blur);
@@ -740,3 +740,16 @@ html.keyboard-open .chat-scroll { overscroll-behavior: contain; }
 /* role add request actions */
 .system-inline-actions { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; }
 .system-inline-btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--text-2); }
+/* sticker messages: no bubble frame, background, padding or shadow */
+.bubble-sticker,
+.msg-row .bubble.bubble-sticker,
+.msg-row.mine .bubble.bubble-sticker,
+[data-theme="dark"] .bubble.bubble-sticker,
+[data-theme="dark"] .msg-row.mine .bubble.bubble-sticker {
+  padding: 0 !important;
+  min-height: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+.bubble-sticker::before { display: none !important; }
