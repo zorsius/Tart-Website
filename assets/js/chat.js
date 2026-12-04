@@ -1187,7 +1187,10 @@
       try {
         // 重新打开相机时先释放旧设备，避免重复占用摄像头。
         if (stream) stream.getTracks().forEach(t => t.stop());
-        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        // This is a local camera preview only; requesting the microphone as well
+        // causes an unnecessary audio-session conflict on iOS (especially with
+        // background music playing) and is not needed for the call UI.
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         videoEl.srcObject = stream;
         videoEl.hidden = false;
         avatarEl.hidden = true;
