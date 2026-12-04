@@ -890,7 +890,7 @@
     let images = [];
     const handle = TP.ui.sheet({
       title: `添加${imageLabel}`,
-      subtitle: '支持本地 .jpg / .png 图片，可一次批量选择。',
+      subtitle: '支持常见图片格式，可一次批量选择。',
       body: `<div class="form-stack">
         <div class="sticker-compose-preview" id="stickerComposePreview"></div>
         <div class="compose-image-actions">
@@ -911,19 +911,39 @@
       preview.querySelectorAll('[data-remove-sticker]').forEach(btn => btn.addEventListener('click', () => { images.splice(Number(btn.dataset.removeSticker), 1); renderPreview(); }));
     };
     handle.card.querySelector('#stickerPickFile').addEventListener('click', async () => {
-      const files = await TP.files.pickFiles({ accept: 'image/png,image/jpeg,.png,.jpg,.jpeg', multiple: true });
+      const files = await TP.files.pickFiles({ accept: 'image/*', multiple: true });
+      let failed = 0;
+      if (files.length) count.textContent = `正在处理 0/${files.length} 张…`;
       for (const file of files) {
-        if (!/\.(png|jpe?g)$/i.test(file.name)) continue;
-        try {
-          images.push({ name: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || '表情包', dataUrl: await TP.files.compressImage(file, { max: 900, quality: 0.86 }) });
-        } catch (_) {}
+        const name = String(file.name || '');
+        const type = String(file.type || '').toLowerCase();
+        const ext = (name.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
+        const supported = type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'bmp'].includes(ext);
+        if (!supported) { failed++; }
+        else {
+          try {
+            images.push({
+              name: name.replace(/\.[^.]+$/, '').slice(0, 40) || imageLabel,
+              dataUrl: await TP.files.compressImage(file, { max: 900, quality: 0.86 })
+            });
+          } catch (_) {
+            failed++;
+          }
+        }
+        renderPreview();
+        if (files.length) count.textContent = `正在处理 ${images.length + failed}/${files.length} 张…`;
       }
-      renderPreview();
+      if (files.length) renderPreview();
+      if (!images.length && files.length) {
+        TP.ui.toast(`所选 ${files.length} 张图片无法读取，请换 JPG / PNG 格式再试`, { type: 'error', duration: 3000 });
+      } else if (failed) {
+        TP.ui.toast(`已添加 ${images.length} 张，另有 ${failed} 张无法读取`, { type: 'error', duration: 3000 });
+      }
     });
     handle.card.querySelector('#stickerPickAlbum').addEventListener('click', async () => {
       const url = await TP.ui.pickAlbumPhoto();
       if (!url) return;
-      images.push({ name: '相册表情包', dataUrl: url });
+      images.push({ name: `相册${imageLabel}`, dataUrl: url });
       renderPreview();
     });
     handle.card.querySelector('#saveStickers').addEventListener('click', async () => {
@@ -958,7 +978,13 @@
           });
         });
       }
-      await TP.db.bulkPut('cards', rows);
+      try {
+        await TP.db.bulkPut('cards', rows);
+      } catch (err) {
+        console.error('Batch avatar save failed:', err);
+        TP.ui.toast('批量保存失败，可能是图片太多或存储空间不足，请分批添加', { type: 'error', duration: 3200 });
+        return;
+      }
       handle.close();
       TP.ui.toast(`已添加 ${rows.length} 张${imageLabel}${rows.length < images.length ? `，跳过 ${images.length - rows.length} 张重复图片` : ''}`, { type: 'success', duration: 2600 });
       onSaved();

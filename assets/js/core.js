@@ -581,11 +581,17 @@
 
   function compressImage(file, { max = 1600, quality = 0.84 } = {}) {
     return new Promise((resolve, reject) => {
-      if (!file || !file.type.startsWith('image/')) {
+      const name = String(file?.name || '');
+      const type = String(file?.type || '').toLowerCase();
+      const ext = (name.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
+      // Android Edge can hand back an empty MIME type for gallery files.
+      // Accept known image extensions instead of silently dropping them.
+      const knownExt = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'].includes(ext);
+      if (!file || (!type.startsWith('image/') && !knownExt)) {
         reject(new Error('请选择图片文件'));
         return;
       }
-      if (file.type === 'image/gif') {
+      if (type === 'image/gif' || ext === 'gif') {
         readAsDataURL(file).then(resolve).catch(reject);
         return;
       }
