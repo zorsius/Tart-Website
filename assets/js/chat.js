@@ -20,7 +20,8 @@
     lastRoleAdd: {},
     lastPickup: {},
     replying: {},
-    busy: {}
+    busy: {},
+    activeCall: null
   };
 
   function isActiveChat(contactId) {
@@ -357,8 +358,10 @@
       }
 
       // 角色主动打来电话：按行为设置的概率，在同一冷却期内最多触发一次。
+      // 已经在通话 / 视频 / 来电界面中时，绝不再发第二个邀请。
       const callCooldown = 3 * 60 * 1000;
-      if (!state.lastRoleCall[contact.id] || Date.now() - state.lastRoleCall[contact.id] > callCooldown) {
+      const busyWithCall = !!(state.activeCall || document.querySelector('.call-screen'));
+      if (!busyWithCall && (!state.lastRoleCall[contact.id] || Date.now() - state.lastRoleCall[contact.id] > callCooldown)) {
         if (Math.random() * 100 < clamp(b.callVoiceChance ?? 15, 10, 20)) {
           state.lastRoleCall[contact.id] = Date.now();
           // 先正常回复这条消息，再打来电话，避免用户最后一条消息没有字卡回应。
@@ -914,7 +917,7 @@
   function messageHTML(message, contact, locks, previous) {
     if (message.recalled) return recalledHTML(message, contact);
     if (message.type === 'event') {
-      const avatarBtn = message.meta?.roleAvatarRequest
+      const avatarBtn = message.meta?.roleAvatarRequest && !message.meta?.roleAvatarResolved
         ? `<button class="system-inline-btn" data-role-avatar-request="${escAttr(contact.id)}">${TP.icon('user', 13)} 帮 TA 选头像</button>`
         : '';
       const addReq = message.meta?.roleAddRequest && !message.meta?.roleAddResolved
@@ -973,6 +976,7 @@
   }
 
   function openIncomingCall(contact, video = false) {
+    if (state.activeCall || document.querySelector('.call-screen')) return;
     const overlay = document.createElement('div');
     overlay.className = 'call-screen incoming-call';
     overlay.innerHTML = `<div class="call-bg"></div>
@@ -1010,19 +1014,36 @@
     });
   }
 
-  async function requestAvatarChange(contactId) {
-    const contact = await TP.db.get('contacts', contactId);
-    if (!contact) return false;
-    const now = Date.now();
-    if (now - (state.lastAvatarRequest[contactId] || 0) < 10 * 60 * 1000) return false;
-    state.lastAvatarRequest[contactId] = now;
-    await createMessage(contactId, {
-      sender: 'system',
-      type: 'event',
-      text: `${contact.name} 想换一个新头像，你来帮 TA 选一个吧。`,
-      meta: { roleAvatarRequest: true }
-    });
-    return true;
+  async function requestAvatarChange(contactId, { force = false } = {}) {
+    try {
+      const contact = await TP.db.get('contacts', contactId);
+      if (!contact) return false;
+      const now = Date.now();
+      const cooldownUntil = Number(contact.avatarCooldownUntil || 0);
+      // 12h after accepting, 5h after declining. Manual avatar changes bypass this.
+      if (!force && cooldownUntil > now) return false;
+      if (!force) {
+        const recent = await TP.db.getAllBy('messages', 'contactId', contactId).catch(() => []);
+        const pending = recent.some(m => m && m.meta?.roleAvatarRequest && !m.meta?.roleAvatarResolved && now - m.createdAt < 24 * 60 * 60 * 1000);
+        if (pending) return false;
+      }
+      state.lastAvatarRequest[contactId] = now;
+      contact.lastAvatarRequestAt = now;
+      contact.updatedAt = now;
+      if (force) contact.avatarCooldownUntil = 0;
+      await TP.db.put('contacts', contact);
+      const message = await createMessage(contactId, {
+        sender: 'system',
+        type: 'event',
+        text: `${contact.name} 想换一个新头像，你来帮 TA 选一个吧。`,
+        meta: { roleAvatarRequest: true }
+      });
+      window.dispatchEvent(new CustomEvent('tp:avatar-request', { detail: { contactId, message, force } }));
+      return true;
+    } catch (err) {
+      console.warn('Avatar request skipped:', err);
+      return false;
+    }
   }
 
   async function requestRoleConnection(contactId) {
@@ -1067,6 +1088,8 @@
   }
 
   function openCallScreen(contact, video = false) {
+    if (state.activeCall) return;
+    state.activeCall = { contactId: contact.id, video: !!video, startedAt: Date.now() };
     const overlay = document.createElement('div');
     overlay.className = 'call-screen';
     overlay.innerHTML = `<div class="call-bg"></div>
@@ -1222,6 +1245,7 @@
     function end() {
       if (ended) return;
       ended = true;
+      if (state.activeCall?.contactId === contact.id) state.activeCall = null;
       clearInterval(timer);
       if (miniEl) { miniEl.remove(); miniEl = null; miniTimerEl = null; }
       if (stream) stream.getTracks().forEach(t => t.stop());
@@ -1395,7 +1419,13 @@
       const messagesEl = root.querySelector('#chatMessages');
       messagesEl.addEventListener('click', async (e) => {
         const roleAvatarBtn = e.target.closest('[data-role-avatar-request]');
-        if (roleAvatarBtn) { openAvatarRequest({ fromRole: true }); return; }
+        if (roleAvatarBtn) {
+          const mid = roleAvatarBtn.closest('[data-mid]')?.dataset.mid;
+          const request = mid ? await TP.db.get('messages', mid) : null;
+          if (request) showAvatarPrompt(request);
+          else openAvatarRequest({ fromRole: true });
+          return;
+        }
         const roleAddApprove = e.target.closest('[data-role-add-approve]');
         if (roleAddApprove) {
           await TP.chatEngine.resolveRoleAdd(roleAddApprove.dataset.roleAddApprove, true);
@@ -1599,26 +1629,91 @@
         // update banner and composer state without a hard refresh
         TP.router.refresh();
       }
+      let avatarPrompting = null;
+
+      async function declineAvatarRequest(requestMessage) {
+        const now = Date.now();
+        const fresh = await TP.db.get('contacts', contact.id).catch(() => null);
+        if (fresh) {
+          fresh.avatarCooldownUntil = now + 5 * 60 * 60 * 1000;
+          fresh.updatedAt = now;
+          await TP.db.put('contacts', fresh);
+        }
+        const pending = await TP.db.getAllBy('messages', 'contactId', contact.id).catch(() => []);
+        for (const message of pending) {
+          if (message.meta?.roleAvatarRequest && !message.meta?.roleAvatarResolved) {
+            message.meta = { ...message.meta, roleAvatarResolved: true, roleAvatarDecision: 'declined' };
+            await TP.db.put('messages', message);
+          }
+        }
+        TP.ui.toast(`${contact.name} 会在 5 小时后才能再次申请`, { type: 'success', duration: 2600 });
+      }
+
+      async function showAvatarPrompt(requestMessage, { force = false } = {}) {
+        if (!requestMessage || avatarPrompting || document.hidden) return;
+        if (requestMessage.meta?.roleAvatarResolved) return;
+        const fresh = await TP.db.get('contacts', contact.id).catch(() => null);
+        if (!fresh) return;
+        if (!force && Number(fresh.avatarCooldownUntil || 0) > Date.now()) return;
+        avatarPrompting = requestMessage.id;
+        const accepted = await TP.ui.dialog({
+          title: `${contact.name} 想换一个新头像`,
+          message: 'TA 主动提出想换头像。你同意的话，可以帮 TA 从相册、本地图片或字卡库里选一个新头像。',
+          confirmText: '同意更换',
+          cancelText: '暂不更换'
+        });
+        if (accepted) {
+          avatarPrompting = null;
+          openAvatarRequest({ fromRole: true });
+        } else {
+          await declineAvatarRequest(requestMessage);
+          avatarPrompting = null;
+        }
+      }
+
+      async function maybeShowAvatarPrompt() {
+        if (document.hidden || avatarPrompting) return;
+        const fresh = await TP.db.get('contacts', contact.id).catch(() => null);
+        if (!fresh || Number(fresh.avatarCooldownUntil || 0) > Date.now()) return;
+        const messages = await TP.db.getAllBy('messages', 'contactId', contact.id).catch(() => []);
+        const request = messages
+          .filter(message => message.meta?.roleAvatarRequest && !message.meta?.roleAvatarResolved)
+          .sort((a, b) => b.createdAt - a.createdAt)[0];
+        if (request) showAvatarPrompt(request);
+      }
+
+      function onAvatarRequest(e) {
+        if (e.detail?.contactId !== contact.id) return;
+        showAvatarPrompt(e.detail.message, { force: !!e.detail.force });
+      }
+
       function onVisible() {
         syncVisibleMessages();
+        maybeShowAvatarPrompt();
         getLocks().then(async () => {
           const current = await isChatLocked(contact.id);
           if (!!current !== locked) TP.router.refresh();
         }).catch(() => {});
       }
-      const onDocumentVisible = () => { if (!document.hidden) syncVisibleMessages(); };
+      const onDocumentVisible = () => {
+        if (document.hidden) return;
+        syncVisibleMessages();
+        maybeShowAvatarPrompt();
+      };
       window.addEventListener('tp:chat-message', onChatMessage);
       window.addEventListener('tp:chat-message-updated', onMessageUpdated);
       window.addEventListener('tp:chat-typing', onTyping);
       window.addEventListener('tp:chat-replying', onReplying);
       window.addEventListener('tp:lock-change', onLockChange);
       window.addEventListener('tp:visible', onVisible);
+      window.addEventListener('tp:avatar-request', onAvatarRequest);
       document.addEventListener('visibilitychange', onDocumentVisible);
       window.addEventListener('focus', onDocumentVisible);
       window.addEventListener('pageshow', onDocumentVisible);
       // Last-resort reconciliation: some WebViews drop custom events entirely
       // while a tab is frozen; a lightweight visible-only poll catches them.
       const visibleSyncTimer = setInterval(syncVisibleMessages, 5000);
+      setTimeout(maybeShowAvatarPrompt, 500);
       ctx.onDestroy(() => {
         clearInterval(visibleSyncTimer);
         window.removeEventListener('tp:chat-message', onChatMessage);
@@ -1627,6 +1722,7 @@
         window.removeEventListener('tp:chat-replying', onReplying);
         window.removeEventListener('tp:lock-change', onLockChange);
         window.removeEventListener('tp:visible', onVisible);
+        window.removeEventListener('tp:avatar-request', onAvatarRequest);
         document.removeEventListener('visibilitychange', onDocumentVisible);
         window.removeEventListener('focus', onDocumentVisible);
         window.removeEventListener('pageshow', onDocumentVisible);
@@ -2193,7 +2289,7 @@
         card.querySelector('#beh_requestAvatar').addEventListener('click', async () => {
           await saveBehavior(false);
           handle.close();
-          await TP.chatEngine.requestAvatarChange(contact.id);
+          await TP.chatEngine.requestAvatarChange(contact.id, { force: true });
           TP.router.refresh();
         });
         card.querySelector('#beh_runPhone').addEventListener('click', async () => {
@@ -2542,7 +2638,15 @@
           }
           contact.avatar = chosen;
           contact.updatedAt = Date.now();
+          if (fromRole) contact.avatarCooldownUntil = Date.now() + 12 * 60 * 60 * 1000;
           await TP.db.put('contacts', contact);
+          const pendingRequests = await TP.db.getAllBy('messages', 'contactId', contact.id).catch(() => []);
+          for (const request of pendingRequests) {
+            if (request.meta?.roleAvatarRequest && !request.meta?.roleAvatarResolved) {
+              request.meta = { ...request.meta, roleAvatarResolved: true };
+              await TP.db.put('messages', request);
+            }
+          }
           await TP.chatEngine.addSystem(contact.id, fromRole ? `你帮${contact.name}换了一个新头像。` : `${contact.name} 同意了你的换头像申请。`);
           await TP.chatEngine.addRoleCard(contact.id);
           handle.close();
