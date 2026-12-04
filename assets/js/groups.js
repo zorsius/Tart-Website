@@ -595,9 +595,14 @@
       if (!group) return { html: `<div class="app-view">${TP.ui.navbar('群聊', { back: true })}<div class="screen-scroll">${TP.ui.emptyState('users', '群聊不存在')}</div></div>` };
       messages.sort((a, b) => a.createdAt - b.createdAt);
       const members = (group.memberIds || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
+      // Large group histories are a common cause of iOS WebKit OOM crashes.
+      // Render the latest page first and let the user load older messages on demand.
+      const pageSize = 120;
+      const pageStart = Math.max(0, messages.length - pageSize);
       let body = '';
-      let lastTs = 0;
-      messages.forEach(m => {
+      if (pageStart > 0) body += `<button class="group-load-earlier" id="groupLoadEarlier" type="button">查看更早消息</button>`;
+      let lastTs = pageStart > 0 ? messages[pageStart - 1].createdAt : 0;
+      messages.slice(pageStart).forEach(m => {
         if (!lastTs || m.createdAt - lastTs > 5 * 60 * 1000) body += `<div class="chat-time"><span>${esc(groupTime(m.createdAt))}</span></div>`;
         body += messageHTML(m, group, members);
         lastTs = m.createdAt;
@@ -654,6 +659,31 @@
       ]);
       if (!group) return;
       const members = (group.memberIds || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
+      const allGroupMessages = msgs.slice().sort((a, b) => a.createdAt - b.createdAt);
+      const groupMessagesEl = root.querySelector('#groupMessages');
+      const loadEarlierBtn = root.querySelector('#groupLoadEarlier');
+      if (loadEarlierBtn && groupMessagesEl) {
+        loadEarlierBtn.addEventListener('click', () => {
+          const first = groupMessagesEl.querySelector('[data-mid]');
+          const oldestId = first?.dataset.mid;
+          const index = oldestId ? allGroupMessages.findIndex(m => m.id === oldestId) : 0;
+          if (index <= 0) { loadEarlierBtn.remove(); return; }
+          const start = Math.max(0, index - 120);
+          const chunk = allGroupMessages.slice(start, index);
+          let html = '';
+          let lastTs = start > 0 ? allGroupMessages[start - 1].createdAt : 0;
+          chunk.forEach(m => {
+            if (!lastTs || m.createdAt - lastTs > 5 * 60 * 1000) html += `<div class="chat-time"><span>${esc(groupTime(m.createdAt))}</span></div>`;
+            html += messageHTML(m, group, members);
+            lastTs = m.createdAt;
+          });
+          const oldHeight = scroll.scrollHeight;
+          const oldTop = scroll.scrollTop;
+          loadEarlierBtn.insertAdjacentHTML('afterend', html);
+          scroll.scrollTop = oldTop + (scroll.scrollHeight - oldHeight);
+          if (start === 0) loadEarlierBtn.remove();
+        });
+      }
       function onGroupMessageUpdated(e) {
         const message = e.detail;
         if (!message || message.contactId !== group.id) return;
