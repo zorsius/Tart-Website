@@ -760,3 +760,10 @@ html.ios-safe .chat-view * {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* iOS：只模糊聊天背景这一层，不碰每条气泡 */
+html.ios-safe .chat-view::before {
+  filter: blur(14px) saturate(1.12) !important;
+  transform: scale(1.06);
+  transform-origin: center;
+}
