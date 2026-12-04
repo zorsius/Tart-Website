@@ -741,15 +741,16 @@ html.keyboard-open .chat-scroll { overscroll-behavior: contain; }
 .system-inline-actions { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; }
 .system-inline-btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--text-2); }
 /* sticker messages: no bubble frame, background, padding or shadow */
-.bubble-sticker,
-.msg-row .bubble.bubble-sticker,
-.msg-row.mine .bubble.bubble-sticker,
-[data-theme="dark"] .bubble.bubble-sticker,
-[data-theme="dark"] .msg-row.mine .bubble.bubble-sticker {
+/* Only sticker bubbles are framed with :not(), so every other bubble type
+   (text, image, emoji, survey, listen) keeps its normal background. */
+.bubble.bubble-sticker:not(.bubble-media):not(.bubble-emoji-alone):not(.bubble-survey):not(.bubble-listen),
+.msg-row .bubble.bubble-sticker:not(.bubble-media):not(.bubble-emoji-alone):not(.bubble-survey):not(.bubble-listen),
+.msg-row.mine .bubble.bubble-sticker:not(.bubble-media):not(.bubble-emoji-alone):not(.bubble-survey):not(.bubble-listen),
+[data-theme="dark"] .bubble.bubble-sticker:not(.bubble-media):not(.bubble-emoji-alone):not(.bubble-survey):not(.bubble-listen) {
   padding: 0 !important;
   min-height: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
   border-radius: 0 !important;
 }
-.bubble-sticker::before { display: none !important; }
+.bubble.bubble-sticker::before { display: none !important; }
