@@ -816,9 +816,29 @@
     if (!document.hidden) window.dispatchEvent(new CustomEvent('tp:visible'));
   });
 
+  const IS_IOS_SAFARI = /iP(hone|ad|od)/.test(navigator.userAgent || '') ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (IS_IOS_SAFARI) {
+    // iOS WebKit can crash on chat screens that stack many blur layers.
+    // Disable backdrop blur inside chat views on iPhone/iPad for stability.
+    document.documentElement.classList.add('ios-safe');
+  }
+
+  // iOS WebKit can crash when dozens of message bubbles each carry a
+  // backdrop-filter. Custom glass bubble CSS is a common trigger, so strip
+  // those properties before injecting user CSS on iOS.
+  function sanitizeBubbleCss(css) {
+    let source = String(css || '');
+    if (!IS_IOS_SAFARI) return source;
+    source = source.replace(/(?:-webkit-)?backdrop-filter\s*:[^;{}]*(?:;|(?=\}))?/gi, '');
+    source = source.replace(/(?:-webkit-)?backdrop-filter\s*:[^;{}]*(?:;|$)/gi, '');
+    return source;
+  }
+
   TP.util = {
     $, $$, esc, escAttr, uid, deepMerge, sleep, clamp, random, randomInt, pick, debounce,
-    formatTime, formatDate, formatDateFull, chatTime, relativeTime, todayLabel, greeting, bytes, isSameDay
+    formatTime, formatDate, formatDateFull, chatTime, relativeTime, todayLabel, greeting, bytes, isSameDay,
+    sanitizeBubbleCss
   };
   TP.ui = {
     toast, modal, sheet, dialog, alert, actionSheet, avatar, appIconHTML, navbar, emptyState, closeAllModals, pickAlbumPhoto

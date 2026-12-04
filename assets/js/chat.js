@@ -853,7 +853,7 @@
   }
 
   function forceBubbleCss(css) {
-    let source = String(css || '').trim();
+    let source = TP.util.sanitizeBubbleCss(css).trim();
     if (source && !source.includes('{')) source = `.bubble { ${source} }`;
     const scoped = source.replace(/([^{}]+)\{/g, (match, selector) => {
       const sel = selector.trim();
