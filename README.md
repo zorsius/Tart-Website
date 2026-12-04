@@ -1,5 +1,4 @@
-[README.md](https://github.com/user-attachments/files/35849016/README.md)
-
+[README.md](https://github.com/user-attachments/files/35849428/README.md)
 # Tart · 私人字卡世界
 
 一个从空白开始的私人字卡网站。角色档案、聊天、朋友圈、论坛、字卡、信箱与记忆都保存在浏览器本地。没有内置角色、相册图片或用户资料，第一次打开时是一片只属于你的空白世界。
