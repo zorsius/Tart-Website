@@ -26,7 +26,6 @@
     rejectVoiceChance: 8,
     rejectVideoChance: 8,
     avatarRequestChance: 5,
-    avatarAgreeChance: 30,
     remarkAgreeChance: 30,
     chatPickup: false,
     chatPickupChance: 8,

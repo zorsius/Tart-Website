@@ -1403,7 +1403,12 @@
     async mount(root, params, ctx) {
       const contact = await TP.db.get('contacts', params.id);
       if (!contact) return;
+      const chatMountedAt = Date.now();
       function startUserCall(video) {
+        if (state.activeCall) return;
+        // Android Edge can deliver a synthetic click while the chat screen is
+        // mounting, which used to start a call and then show a rejection notice.
+        if (Date.now() - chatMountedAt < 800) return;
         const freshBehavior = contact.behavior || {};
         const reject = clamp(video ? (freshBehavior.rejectVideoChance ?? 8) : (freshBehavior.rejectVoiceChance ?? 8), 5, 10);
         if (Math.random() * 100 < reject) {
@@ -1965,7 +1970,7 @@
             { label: '输入栏文字颜色', icon: 'palette', value: 'composerColor', sub: contact.composerColor ? '已应用' : '可选' },
             { label: '聊天背景', icon: 'image', value: 'background' },
             { label: '查看 TA 的朋友圈', icon: 'camera', value: 'moments' },
-            { label: '申请更换头像', icon: 'user', value: 'avatar' },
+            { label: '更换头像', icon: 'user', value: 'avatar' },
             { label: '问卷调查', icon: 'survey', value: 'survey' },
             { label: '让 TA 改备注', icon: 'pen', value: 'remark' },
             { label: fresh.behavior?.phoneCheck ? '让 TA 查手机' : '查手机（未开启）', icon: 'shield', value: 'phone' },
@@ -2204,7 +2209,6 @@
             <section class="behavior-section">
               <h3>${TP.icon('user', 18)} 头像与称呼</h3>
               ${range('avatarRequestChance', '角色申请换头像概率', 1, 10, 1, b.avatarRequestChance, '%', 'TA 可能主动请你帮 TA 选一个新头像')}
-              ${range('avatarAgreeChance', '角色同意换头像概率', 10, 50, 1, b.avatarAgreeChance, '%', '你提交换头像申请后，TA 同意的概率')}
               ${range('remarkAgreeChance', '角色同意修改备注概率', 10, 50, 1, b.remarkAgreeChance, '%', '你提交改备注申请后，TA 同意的概率')}
               <button class="btn btn-secondary btn-sm" id="beh_requestAvatar">${TP.icon('user', 15)} 立即让 TA 申请换头像</button>
             </section>
@@ -2244,7 +2248,7 @@
           panes.forEach(p => p.classList.toggle('active', p.dataset.behaviorPane === btn.dataset.behaviorTab));
           card.querySelector('.sheet-body')?.scrollTo({ top: 0, behavior: 'smooth' });
         }));
-        const probabilityKeys = ['textChance', 'quoteChance', 'stickerChance', 'patChance', 'emojiWithTextChance', 'emojiAloneChance', 'recallChance', 'rejectGroupChance', 'letterChance', 'phoneCheckAuto', 'callVoiceChance', 'callVideoChance', 'rejectVoiceChance', 'rejectVideoChance', 'avatarRequestChance', 'avatarAgreeChance', 'remarkAgreeChance', 'chatPickupChance', 'readNoReplyChance', 'proactiveChance', 'proactiveIntervalMin', 'proactiveIntervalMax', 'addRoleChance'];
+        const probabilityKeys = ['textChance', 'quoteChance', 'stickerChance', 'patChance', 'emojiWithTextChance', 'emojiAloneChance', 'recallChance', 'rejectGroupChance', 'letterChance', 'phoneCheckAuto', 'callVoiceChance', 'callVideoChance', 'rejectVoiceChance', 'rejectVideoChance', 'avatarRequestChance', 'remarkAgreeChance', 'chatPickupChance', 'readNoReplyChance', 'proactiveChance', 'proactiveIntervalMin', 'proactiveIntervalMax', 'addRoleChance'];
         const syncRange = (key) => {
           const inputEl = card.querySelector(`#beh_${key}`);
           const out = card.querySelector(`#out_${key}`);
@@ -2332,7 +2336,6 @@
             rejectVoiceChance: clamp(num('rejectVoiceChance'), 5, 10),
             rejectVideoChance: clamp(num('rejectVideoChance'), 5, 10),
             avatarRequestChance: clamp(num('avatarRequestChance'), 1, 10),
-            avatarAgreeChance: clamp(num('avatarAgreeChance'), 10, 50),
             remarkAgreeChance: clamp(num('remarkAgreeChance'), 10, 50),
             chatPickup: card.querySelector('#beh_chatPickup').checked,
             chatPickupChance: clamp(num('chatPickupChance'), 1, 20),
@@ -2567,8 +2570,8 @@
         let chosen = null;
         const cardsPromise = TP.db.all('cards').then(cards => TP.cardlib.libraryCards(cards, contact.id, 'avatar'));
         const handle = TP.ui.sheet({
-          title: fromRole ? `帮 ${contact.name} 换头像` : '申请更换头像',
-          subtitle: fromRole ? 'TA 主动请你来选一个新头像。' : `向 ${contact.name} 申请换一个新的头像；TA 可能需要考虑一下。`,
+          title: fromRole ? `帮 ${contact.name} 换头像` : `更换 ${contact.name} 的头像`,
+          subtitle: fromRole ? 'TA 主动请你来选一个新头像。' : '直接从相册、本地图片或字卡库选择；手动更换不受冷却限制。',
           body: `<div class="form-stack">
             <div class="avatar-request-preview" id="avatarRequestPreview">${TP.ui.avatar(contact, 88)}<span>当前头像</span></div>
             <div class="avatar-source-actions">
@@ -2581,7 +2584,7 @@
               <div class="avatar-card-grid" id="avatarCardGrid"><span class="sticker-loading">正在读取…</span></div>
             </section>
           </div>`,
-          footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="applyAvatar" disabled>${fromRole ? '确定新头像' : '提交申请'}</button>`
+          footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="applyAvatar" disabled>确定新头像</button>`
         });
         const preview = handle.card.querySelector('#avatarRequestPreview');
         const applyBtn = handle.card.querySelector('#applyAvatar');
@@ -2625,17 +2628,6 @@
         });
         applyBtn.addEventListener('click', async () => {
           if (!chosen) return;
-          if (!fromRole) {
-            const agree = clamp(contact.behavior?.avatarAgreeChance ?? 30, 10, 50);
-            if (Math.random() * 100 >= agree) {
-              await TP.chatEngine.addSystem(contact.id, `${contact.name} 拒绝了这次换头像申请。`);
-              await TP.chatEngine.addRoleCard(contact.id);
-              handle.close();
-              TP.router.refresh();
-              TP.ui.toast(`${contact.name} 拒绝了换头像申请`, { type: 'error' });
-              return;
-            }
-          }
           contact.avatar = chosen;
           contact.updatedAt = Date.now();
           if (fromRole) contact.avatarCooldownUntil = Date.now() + 12 * 60 * 60 * 1000;
