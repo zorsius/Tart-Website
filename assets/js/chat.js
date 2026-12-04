@@ -1526,35 +1526,63 @@
       updateCountdowns();
       ctx.onDestroy(() => clearInterval(countdownTimer));
 
+      function appendChatMessage(message, locks) {
+        if (root.querySelector(`[data-mid="${message.id}"]`)) return;
+        const shouldStick = isNearBottom() || message.sender === 'user';
+        let html = '';
+        if (message.createdAt - lastMessageTs > 5 * 60 * 1000) html += timeChip(message.createdAt);
+        html += messageHTML(message, contact, locks, null);
+        messagesEl.insertAdjacentHTML('beforeend', html);
+        if (message.type === 'lock') bindLockButtons(messagesEl);
+        lastMessageTs = message.createdAt;
+        if (message.sender === 'role') {
+          message.read = true;
+          TP.db.put('messages', message);
+        }
+        if (shouldStick) scrollToBottom('smooth');
+        else showNewMessageHint();
+      }
       function onChatMessage(e) {
         const message = e.detail;
         if (message.contactId !== contact.id) return;
         setTyping(false);
         if (root.querySelector(`[data-mid="${message.id}"]`)) return;
-        const shouldStick = isNearBottom() || message.sender === 'user';
-        let html = '';
-        if (message.createdAt - lastMessageTs > 5 * 60 * 1000) html += timeChip(message.createdAt);
-        getLocks().then(locks => {
-          html += messageHTML(message, contact, locks, null);
-          messagesEl.insertAdjacentHTML('beforeend', html);
-          if (message.type === 'lock') bindLockButtons(messagesEl);
-          lastMessageTs = message.createdAt;
-          if (message.sender === 'role') {
-            message.read = true;
-            TP.db.put('messages', message);
-          }
-          if (shouldStick) scrollToBottom('smooth');
-          else showNewMessageHint();
-        });
+        getLocks().catch(() => []).then(locks => appendChatMessage(message, locks));
       }
       function onMessageUpdated(e) {
         const message = e.detail;
         if (message.contactId !== contact.id) return;
         const el = messagesEl.querySelector(`[data-mid="${message.id}"]`);
         if (!el) return;
-        getLocks().then(locks => {
+        getLocks().catch(() => []).then(locks => {
           el.outerHTML = messageHTML(message, contact, locks, null);
         });
+      }
+      // Android Edge can freeze a backgrounded tab, so a role message created while
+      // hidden may never reach the DOM event listener. Reconcile against IndexedDB
+      // whenever the chat becomes visible again.
+      let syncingVisibleMessages = false;
+      async function syncVisibleMessages() {
+        if (syncingVisibleMessages || document.hidden) return;
+        syncingVisibleMessages = true;
+        try {
+          const all = (await TP.db.getAllBy('messages', 'contactId', contact.id)).sort((a, b) => a.createdAt - b.createdAt);
+          const rendered = Array.from(messagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
+          const renderedSet = new Set(rendered);
+          const missing = all.filter(m => !renderedSet.has(m.id));
+          const latestDb = all.length ? all[all.length - 1].id : '';
+          const latestRendered = rendered.length ? rendered[rendered.length - 1] : '';
+          if (!missing.length && latestDb === latestRendered) return;
+          const onlyAppended = missing.length > 0 && all.length >= rendered.length;
+          if (!onlyAppended) { TP.router.refresh(); return; }
+          const locks = await getLocks().catch(() => []);
+          if (missing.length) setTyping(false);
+          missing.forEach(message => appendChatMessage(message, locks));
+        } catch (_) {
+          // Next visibility change will retry.
+        } finally {
+          syncingVisibleMessages = false;
+        }
       }
       function onTyping(e) {
         if (e.detail.contactId !== contact.id) return;
@@ -1572,24 +1600,36 @@
         TP.router.refresh();
       }
       function onVisible() {
+        syncVisibleMessages();
         getLocks().then(async () => {
           const current = await isChatLocked(contact.id);
           if (!!current !== locked) TP.router.refresh();
-        });
+        }).catch(() => {});
       }
+      const onDocumentVisible = () => { if (!document.hidden) syncVisibleMessages(); };
       window.addEventListener('tp:chat-message', onChatMessage);
       window.addEventListener('tp:chat-message-updated', onMessageUpdated);
       window.addEventListener('tp:chat-typing', onTyping);
       window.addEventListener('tp:chat-replying', onReplying);
       window.addEventListener('tp:lock-change', onLockChange);
       window.addEventListener('tp:visible', onVisible);
+      document.addEventListener('visibilitychange', onDocumentVisible);
+      window.addEventListener('focus', onDocumentVisible);
+      window.addEventListener('pageshow', onDocumentVisible);
+      // Last-resort reconciliation: some WebViews drop custom events entirely
+      // while a tab is frozen; a lightweight visible-only poll catches them.
+      const visibleSyncTimer = setInterval(syncVisibleMessages, 5000);
       ctx.onDestroy(() => {
+        clearInterval(visibleSyncTimer);
         window.removeEventListener('tp:chat-message', onChatMessage);
         window.removeEventListener('tp:chat-message-updated', onMessageUpdated);
         window.removeEventListener('tp:chat-typing', onTyping);
         window.removeEventListener('tp:chat-replying', onReplying);
         window.removeEventListener('tp:lock-change', onLockChange);
         window.removeEventListener('tp:visible', onVisible);
+        document.removeEventListener('visibilitychange', onDocumentVisible);
+        window.removeEventListener('focus', onDocumentVisible);
+        window.removeEventListener('pageshow', onDocumentVisible);
       });
 
       function showNewMessageHint() {
