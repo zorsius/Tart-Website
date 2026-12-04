@@ -945,7 +945,7 @@
     if (message.type === 'image' && message.imageUrl) {
       body = `<div class="bubble bubble-media"><img class="chat-image-img" src="${escAttr(message.imageUrl)}" alt="聊天图片" loading="lazy"><div class="bubble-caption">${esc(message.text || '')}</div>${quote}</div>`;
     } else if (message.type === 'sticker') {
-      body = `<div class="bubble bubble-sticker">${message.stickerUrl ? `<img src="${escAttr(message.stickerUrl)}" alt="贴纸">` : `<span>${esc(message.stickerEmoji || '🫧')}</span>`}</div>`;
+      body = `<div class="bubble bubble-sticker">${message.stickerUrl ? `<img src="${escAttr(message.stickerUrl)}" alt="贴纸" loading="lazy" decoding="async">` : `<span>${esc(message.stickerEmoji || '🫧')}</span>`}</div>`;
     } else if (message.type === 'emoji') {
       body = `<div class="bubble bubble-emoji-alone">${esc(message.text || '🫧')}</div>`;
     } else if (message.type === 'survey') {

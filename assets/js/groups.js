@@ -74,11 +74,11 @@
       return `<div class="system-line pat-line" data-mid="${escAttr(message.id)}"><span>${esc(senderName)} 拍了拍 ${esc(targetName)}${message.text ? ` · ${esc(message.text)}` : ''}</span></div>`;
     }
     if (message.type === 'sticker') {
-      bubble = `<div class="bubble bubble-sticker">${message.stickerUrl ? `<img src="${escAttr(message.stickerUrl)}" alt="表情包">` : `<span>${esc(message.stickerEmoji || '🫧')}</span>`}</div>`;
+      bubble = `<div class="bubble bubble-sticker">${message.stickerUrl ? `<img src="${escAttr(message.stickerUrl)}" alt="表情包" loading="lazy" decoding="async">` : `<span>${esc(message.stickerEmoji || '🫧')}</span>`}</div>`;
     } else if (message.type === 'emoji') {
       bubble = `<div class="bubble bubble-emoji-alone">${esc(message.text || '🫧')}</div>`;
     } else if (message.type === 'image') {
-      bubble = `<div class="bubble bubble-image"><img src="${escAttr(message.imageUrl || '')}" alt="照片"></div>`;
+      bubble = `<div class="bubble bubble-image"><img src="${escAttr(message.imageUrl || '')}" alt="照片" loading="lazy" decoding="async"></div>`;
     } else if (message.type === 'pat') {
       bubble = `<div class="bubble bubble-pat">${TP.icon('hand', 15)} ${esc(message.text || '轻轻拍了拍你')}</div>`;
     } else if (message.type === 'survey') {

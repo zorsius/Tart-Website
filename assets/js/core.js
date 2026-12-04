@@ -831,7 +831,7 @@
     let source = String(css || '');
     if (!IS_IOS_SAFARI) return source;
     source = source.replace(/(?:-webkit-)?backdrop-filter\s*:[^;{}]*(?:;|(?=\}))?/gi, '');
-    source = source.replace(/(?:-webkit-)?backdrop-filter\s*:[^;{}]*(?:;|$)/gi, '');
+    source = source.replace(/(?:-webkit-)?filter\s*:\s*blur\([^;{}]*\)[^;{}]*(?:;|(?=\}))?/gi, '');
     return source;
   }
 
