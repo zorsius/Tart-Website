@@ -393,18 +393,20 @@
         preview.innerHTML = '';
       } catch (_) { TP.ui.toast('背景读取失败', { type: 'error' }); }
     });
-    handle.card.querySelector('#clearGroupBg').addEventListener('click', async () => {
-      group.chatBg = null;
+    const applyGroupBg = async (next) => {
+      group.chatBg = next;
+      group.updatedAt = Date.now();
       await TP.db.put('groups', group);
+      const view = document.querySelector('.group-chat-view');
+      if (view) {
+        if (next) view.style.setProperty('--chat-bg-image', `url("${next}")`);
+        else view.style.removeProperty('--chat-bg-image');
+      }
       handle.close();
       if (onDone) onDone();
-    });
-    handle.card.querySelector('#saveGroupBg').addEventListener('click', async () => {
-      group.chatBg = value;
-      await TP.db.put('groups', group);
-      handle.close();
-      if (onDone) onDone();
-    });
+    };
+    handle.card.querySelector('#clearGroupBg').addEventListener('click', () => applyGroupBg(null));
+    handle.card.querySelector('#saveGroupBg').addEventListener('click', () => applyGroupBg(value));
   }
 
   async function openGroupBubbleCss(group, onDone) {
@@ -426,8 +428,21 @@
     handle.card.querySelector('#groupBubbleCss').addEventListener('input', syncPreview);
     syncPreview();
     handle.card.querySelector('#saveGroupBubbleCss').addEventListener('click', async () => {
-      group.bubbleCss = handle.card.querySelector('#groupBubbleCss').value.trim() || null;
+      const css = handle.card.querySelector('#groupBubbleCss').value.trim();
+      group.bubbleCss = css || null;
+      group.updatedAt = Date.now();
       await TP.db.put('groups', group);
+      let styleEl = document.getElementById('groupBubbleCustomCss');
+      if (css) {
+        if (!styleEl) {
+          styleEl = document.createElement('style');
+          styleEl.id = 'groupBubbleCustomCss';
+          document.querySelector('.group-chat-view')?.appendChild(styleEl);
+        }
+        styleEl.textContent = forceGroupBubbleCss(css);
+      } else if (styleEl) {
+        styleEl.remove();
+      }
       handle.close();
       if (onDone) onDone();
     });
@@ -955,8 +970,8 @@
         if (action === 'survey') await openGroupSurvey(group, members, () => {
           if (TP.router.current.name === 'groupChat' && TP.router.current.params.id === group.id) TP.router.refresh();
         });
-        if (action === 'background') await openGroupBackground(group, () => TP.router.refresh());
-        if (action === 'bubblecss') await openGroupBubbleCss(group, () => TP.router.refresh());
+        if (action === 'background') await openGroupBackground(group);
+        if (action === 'bubblecss') await openGroupBubbleCss(group);
       }));
 
       const openMore = async () => {

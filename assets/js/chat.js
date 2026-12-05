@@ -869,6 +869,14 @@
   }
   const BUBBLE_TYPE_GUARD = '.bubble.message:not(.bubble-sticker):not(.bubble-media):not(.bubble-emoji-alone):not(.bubble-survey):not(.bubble-listen)';
 
+  function bubbleCssText(css) {
+    if (!css) return '';
+    return [
+      `${BUBBLE_TYPE_GUARD} { padding: revert !important; background: revert !important; box-shadow: revert !important; border-radius: revert !important; }`,
+      forceBubbleCss(css)
+    ].join('\n');
+  }
+
   function quoteHTML(quote) {
     if (!quote) return '';
     return `<div class="bubble-quote"><span>${quote.sender === 'user' ? '你' : esc(quote.name || 'TA')}：</span>${esc(quote.text || '[消息]')}</div>`;
@@ -1332,7 +1340,14 @@
       }
       const locked = lock && lock.status === 'active';
       const customBg = contact.chatBg ? `style="--chat-bg-image:url('${escAttr(contact.chatBg)}')"` : '';
-      const body = messages.length ? renderMessages(contact, messages, locks) : `<div class="chat-empty-intro">
+      // Keep the initial DOM bounded on long chats; iOS memory is the limiting
+      // factor when music, images and bubble CSS are used together.
+      const pageSize = 120;
+      const pageStart = Math.max(0, messages.length - pageSize);
+      const visibleMessages = messages.slice(pageStart);
+      const body = messages.length
+        ? `${pageStart > 0 ? '<button class="group-load-earlier" id="chatLoadEarlier" type="button">查看更早消息</button>' : ''}${renderMessages(contact, visibleMessages, locks)}`
+        : `<div class="chat-empty-intro">
         <div class="chat-empty-avatar">${TP.ui.avatar(contact, 66)}</div>
         <h3>${esc(displayName(contact))}</h3>
         <p>${esc(contact.signature || contact.persona || '你们的故事，从这里开始。')}</p>
@@ -1342,7 +1357,7 @@
       // overrides still win against the bundled stylesheet, while stickers
       // keep their squared look.
       const customBubbleStyle = contact.bubbleCss
-        ? `<style id="chatBubbleCustomCss">${[`${BUBBLE_TYPE_GUARD} { padding: revert !important; background: revert !important; box-shadow: revert !important; border-radius: revert !important; }`, forceBubbleCss(contact.bubbleCss)].join('\n').replace(/<\/style/gi, '<\\/style')}</style>`
+        ? `<style id="chatBubbleCustomCss">${bubbleCssText(contact.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>`
         : '';
       const html = `<div class="app-view chat-view ${locked ? 'chat-locked' : ''}" ${customBg}>
         ${customBubbleStyle}
@@ -1521,6 +1536,30 @@
       }
 
       const getLocks = () => TP.db.all('locks');
+      const loadEarlierBtn = root.querySelector('#chatLoadEarlier');
+      if (loadEarlierBtn && messagesEl) {
+        loadEarlierBtn.addEventListener('click', async () => {
+          const first = messagesEl.querySelector('[data-mid]');
+          const oldestId = first?.dataset.mid;
+          const index = oldestId ? initialMessages.findIndex(m => m.id === oldestId) : 0;
+          if (index <= 0) { loadEarlierBtn.remove(); return; }
+          const start = Math.max(0, index - 120);
+          const chunk = initialMessages.slice(start, index);
+          const locks = await getLocks().catch(() => []);
+          let html = '';
+          let lastTs = start > 0 ? initialMessages[start - 1].createdAt : 0;
+          chunk.forEach(message => {
+            if (!lastTs || message.createdAt - lastTs > 5 * 60 * 1000) html += timeChip(message.createdAt);
+            html += messageHTML(message, contact, locks, null);
+            lastTs = message.createdAt;
+          });
+          const oldHeight = scroll.scrollHeight;
+          const oldTop = scroll.scrollTop;
+          loadEarlierBtn.insertAdjacentHTML('afterend', html);
+          scroll.scrollTop = oldTop + (scroll.scrollHeight - oldHeight);
+          if (start === 0) loadEarlierBtn.remove();
+        });
+      }
       const lockNow = await isChatLocked(contact.id);
       let locked = !!lockNow;
       if (locked) {
@@ -1645,12 +1684,21 @@
           const missing = all.filter(m => !renderedSet.has(m.id));
           const latestDb = all.length ? all[all.length - 1].id : '';
           const latestRendered = rendered.length ? rendered[rendered.length - 1] : '';
-          if (!missing.length && latestDb === latestRendered) return;
-          const onlyAppended = missing.length > 0 && all.length >= rendered.length;
+          const latestRenderedMessage = latestRendered ? all.find(m => m.id === latestRendered) : null;
+          if (!latestRenderedMessage) {
+            if (all.length) TP.router.refresh();
+            return;
+          }
+          // Older messages intentionally omitted by pagination are not "new".
+          const newerMissing = latestRenderedMessage
+            ? missing.filter(m => m.createdAt > latestRenderedMessage.createdAt)
+            : missing;
+          if (!newerMissing.length && latestDb === latestRendered) return;
+          const onlyAppended = newerMissing.length > 0 && all.length >= rendered.length;
           if (!onlyAppended) { TP.router.refresh(); return; }
           const locks = await getLocks().catch(() => []);
-          if (missing.length) setTyping(false);
-          missing.forEach(message => appendChatMessage(message, locks));
+          if (newerMissing.length) setTyping(false);
+          newerMissing.forEach(message => appendChatMessage(message, locks));
         } catch (_) {
           // Next visibility change will retry.
         } finally {
@@ -2426,8 +2474,14 @@
           contact.chatBg = dataUrl;
           contact.updatedAt = Date.now();
           await TP.db.put('contacts', contact);
+          // Apply in place instead of rebuilding the whole chat. Re-rendering
+          // every message while music is playing can exhaust iOS memory.
+          const view = root.querySelector('.chat-view');
+          if (view) {
+            if (dataUrl) view.style.setProperty('--chat-bg-image', `url("${dataUrl}")`);
+            else view.style.removeProperty('--chat-bg-image');
+          }
           handle.close();
-          TP.router.refresh();
           TP.ui.toast('聊天背景已更新', { type: 'success' });
         }
         handle.card.querySelector('#bgAlbum').addEventListener('click', async () => {
@@ -2508,12 +2562,25 @@
           footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-ghost danger-text" id="clearBubbleCss">清除 CSS</button><button class="btn btn-primary" id="saveBubbleCss">保存并应用</button>`
         });
         const save = async (value) => {
-          contact.bubbleCss = value.trim() || null;
+          const css = value.trim();
+          contact.bubbleCss = css || null;
           contact.updatedAt = Date.now();
           await TP.db.put('contacts', contact);
+          // Update the existing <style> in place. A full router refresh while
+          // music is playing can recreate every DOM node and crash iOS WebKit.
+          let styleEl = root.querySelector('#chatBubbleCustomCss');
+          if (css) {
+            if (!styleEl) {
+              styleEl = document.createElement('style');
+              styleEl.id = 'chatBubbleCustomCss';
+              root.querySelector('.chat-view')?.appendChild(styleEl);
+            }
+            styleEl.textContent = bubbleCssText(css);
+          } else if (styleEl) {
+            styleEl.remove();
+          }
           handle.close();
-          TP.ui.toast(value.trim() ? '自定义气泡已应用' : '已恢复默认微信气泡', { type: 'success' });
-          TP.router.refresh();
+          TP.ui.toast(css ? '自定义气泡已应用' : '已恢复默认微信气泡', { type: 'success' });
         };
         const previewStyle = handle.card.querySelector('#bubbleCssPreviewStyle');
         const syncPreview = () => {
