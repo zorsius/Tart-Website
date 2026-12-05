@@ -587,7 +587,7 @@
   }
 
   function compressImage(file, { max = 1600, quality = 0.84 } = {}) {
-    return new Promise((resolve, reject) => {
+    return new Promise(async (resolve, reject) => {
       const name = String(file?.name || '');
       const type = String(file?.type || '').toLowerCase();
       const ext = (name.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || '';
@@ -601,6 +601,36 @@
       if (type === 'image/gif' || ext === 'gif') {
         readAsDataURL(file).then(resolve).catch(reject);
         return;
+      }
+      // iOS can OOM while decoding a full 12MP camera photo just to resize it.
+      // createImageBitmap can downsample during decode and avoids the huge
+      // intermediate bitmap on modern Safari / Chromium.
+      if (typeof createImageBitmap === 'function') {
+        try {
+          const bitmap = await createImageBitmap(file, { resizeWidth: max, resizeQuality: 'high' });
+          try {
+            let width = bitmap.width;
+            let height = bitmap.height;
+            const scale = Math.min(1, max / Math.max(width, height));
+            width = Math.max(1, Math.round(width * scale));
+            height = Math.max(1, Math.round(height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(bitmap, 0, 0, width, height);
+            let data;
+            try { data = canvas.toDataURL('image/webp', quality); } catch (_) { data = canvas.toDataURL('image/jpeg', quality); }
+            if (!data || data === 'data:,') data = canvas.toDataURL('image/jpeg', quality);
+            resolve(data);
+            return;
+          } finally {
+            if (bitmap && bitmap.close) bitmap.close();
+          }
+        } catch (_) {
+          // Fall through to the regular Image path below.
+        }
       }
       const url = URL.createObjectURL(file);
       const img = new Image();
@@ -633,6 +663,19 @@
       img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('图片读取失败')); };
       img.src = url;
     });
+  }
+
+  async function compressDataUrl(dataUrl, { max = 1600, quality = 0.84 } = {}) {
+    if (!dataUrl) return '';
+    try {
+      const blob = dataURLToBlob(dataUrl);
+      const type = blob.type || 'image/jpeg';
+      const ext = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : 'jpg';
+      const file = new File([blob], `background.${ext}`, { type });
+      return await compressImage(file, { max, quality });
+    } catch (_) {
+      return dataUrl;
+    }
   }
 
   function downloadBlob(blob, filename) {
@@ -873,7 +916,7 @@
   TP.ui = {
     toast, modal, sheet, dialog, alert, actionSheet, avatar, appIconHTML, navbar, emptyState, closeAllModals, pickAlbumPhoto
   };
-  TP.files = { pickFiles, readAsDataURL, dataURLToBlob, blobToDataURL, compressImage, downloadBlob, copyText };
+  TP.files = { pickFiles, readAsDataURL, dataURLToBlob, blobToDataURL, compressImage, compressDataUrl, downloadBlob, copyText };
   TP.theme = { loadSettings, updateSettings, applyTheme, effectiveTheme, watchColorScheme, DEFAULT_SETTINGS };
   TP.installed = {
     protectedApps: PROTECTED_APPS,

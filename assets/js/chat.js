@@ -2432,12 +2432,15 @@
         }
         handle.card.querySelector('#bgAlbum').addEventListener('click', async () => {
           const url = await TP.ui.pickAlbumPhoto();
-          if (url) apply(url);
+          if (!url) return;
+          try {
+            apply(await TP.files.compressDataUrl(url, { max: 1600, quality: 0.86 }));
+          } catch (_) { TP.ui.toast('背景处理失败，请换一张图片', { type: 'error' }); }
         });
         handle.card.querySelector('#bgFile').addEventListener('click', async () => {
           const files = await TP.files.pickFiles({ accept: 'image/*' });
           if (!files[0]) return;
-          try { apply(await TP.files.compressImage(files[0], { max: 1800, quality: 0.85 })); } catch (err) { TP.ui.toast('图片处理失败', { type: 'error' }); }
+          try { apply(await TP.files.compressImage(files[0], { max: 1600, quality: 0.86 })); } catch (err) { TP.ui.toast('图片处理失败', { type: 'error' }); }
         });
         handle.card.querySelector('#bgReset')?.addEventListener('click', () => apply(null));
       }

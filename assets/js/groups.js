@@ -387,7 +387,7 @@
       const files = await TP.files.pickFiles({ accept: 'image/*' });
       if (!files[0]) return;
       try {
-        value = await TP.files.compressImage(files[0], { max: 1400, quality: 0.84 });
+        value = await TP.files.compressImage(files[0], { max: 1600, quality: 0.86 });
         const preview = handle.card.querySelector('#groupBgPreview');
         preview.style.backgroundImage = `url('${value}')`;
         preview.innerHTML = '';
