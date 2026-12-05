@@ -784,6 +784,22 @@ html.ios-safe .chat-view.chat-view::after {
   color: var(--text-2);
   font-size: 10px;
 }
+/* Custom bubble CSS is scoped with #chatMessages / #groupMessages in JS.
+   Repeat the safe rules with those IDs so old cached CSS cannot re-enable a
+   GPU-heavy backdrop filter on iOS. */
+html.ios-safe #chatMessages,
+html.ios-safe #chatMessages *,
+html.ios-safe #chatMessages *::before,
+html.ios-safe #chatMessages *::after,
+html.ios-safe #groupMessages,
+html.ios-safe #groupMessages *,
+html.ios-safe #groupMessages *::before,
+html.ios-safe #groupMessages *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-filter: none !important;
+  filter: none !important;
+}
 /* iOS call screens are rendered outside .chat-view; their background blur and
    glass buttons can crash WebKit during a call or video call. */
 html.ios-safe .call-screen,
