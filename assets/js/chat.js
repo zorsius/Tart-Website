@@ -1410,6 +1410,19 @@
     async mount(root, params, ctx) {
       const contact = await TP.db.get('contacts', params.id);
       if (!contact) return;
+      const chatBack = root.querySelector('.chat-back');
+      if (chatBack) {
+        let backTapped = false;
+        chatBack.addEventListener('pointerup', () => {
+          backTapped = true;
+          setTimeout(() => { backTapped = false; }, 700);
+          TP.router.back();
+        });
+        chatBack.addEventListener('click', (e) => {
+          if (backTapped) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+          TP.router.back();
+        });
+      }
       const chatMountedAt = Date.now();
       function startUserCall(video) {
         if (state.activeCall) return;
@@ -2065,6 +2078,9 @@
         const row = e.target.closest('.msg-row');
         if (!row) return;
         e.preventDefault();
+        // A long-press can also fire contextmenu right after the timer; do not
+        // stack a second action sheet on top of the first one.
+        clearPress();
         openMessageActions(row);
       });
       scroll.addEventListener('click', async (e) => {
@@ -2075,6 +2091,9 @@
         }
       });
       async function openMessageActions(row) {
+        // Never stack two message-action sheets; Android Edge can fire both the
+        // long-press timer and the native contextmenu event.
+        if (document.querySelector('#modalRoot .action-sheet')) return;
         const id = row.dataset.mid;
         const all = await TP.db.getAllBy('messages', 'contactId', contact.id);
         const message = all.find(m => m.id === id);

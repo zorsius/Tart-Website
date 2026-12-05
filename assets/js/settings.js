@@ -515,6 +515,19 @@
           </section>
 
           <section class="setting-group">
+            <h2 class="group-title">音乐悬浮栏</h2>
+            ${toggleRow({
+              label: '显示音乐悬浮栏',
+              sub: '关闭后自动隐藏；需要再次手动开启才会显示',
+              icon: 'headphones',
+              color: 'blue',
+              id: 'musicFloatEnabled',
+              checked: s.musicFloatEnabled !== false
+            })}
+            <p class="group-note">只影响聊天等页面右下角的音乐悬浮栏，不会停止音乐播放。</p>
+          </section>
+
+          <section class="setting-group">
             <h2 class="group-title">导入本地字体</h2>
             <div class="font-css-card font-file-card">
               <div class="font-file-info">
@@ -560,8 +573,15 @@
         iconStyle: TP.settings.iconStyle,
         wallpaper: TP.settings.wallpaper,
         lockWallpaper: TP.settings.lockWallpaper,
+        musicFloatEnabled: TP.settings.musicFloatEnabled !== false,
         fontCss: TP.settings.fontCss || ''
       };
+      const musicFloatToggle = root.querySelector('#musicFloatEnabled');
+      if (musicFloatToggle) {
+        musicFloatToggle.addEventListener('change', () => {
+          draft.musicFloatEnabled = musicFloatToggle.checked;
+        });
+      }
       const select = (selector, activeAttr, value) => {
         root.querySelectorAll(selector).forEach(el => el.classList.toggle('selected', el.dataset[activeAttr] === value));
       };
@@ -713,6 +733,7 @@
           iconStyle: draft.iconStyle,
           wallpaper: draft.wallpaper,
           lockWallpaper: draft.lockWallpaper,
+          musicFloatEnabled: draft.musicFloatEnabled,
           fontCss: root.querySelector('#fontCss').value.trim()
         });
         TP.ui.toast('美化设置已保存并应用', { type: 'success' });

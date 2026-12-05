@@ -658,6 +658,19 @@
         TP.db.getAllBy('messages', 'contactId', params.id)
       ]);
       if (!group) return;
+      const groupBack = root.querySelector('.js-nav-back');
+      if (groupBack) {
+        let backTapped = false;
+        groupBack.addEventListener('pointerup', () => {
+          backTapped = true;
+          setTimeout(() => { backTapped = false; }, 700);
+          TP.router.back();
+        });
+        groupBack.addEventListener('click', (e) => {
+          if (backTapped) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+          TP.router.back();
+        });
+      }
       const members = (group.memberIds || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
       const allGroupMessages = msgs.slice().sort((a, b) => a.createdAt - b.createdAt);
       const groupMessagesEl = root.querySelector('#groupMessages');
@@ -737,6 +750,9 @@
       input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSend(); } });
 
       async function openGroupMessageActions(row) {
+        // Avoid stacking two sheets when Android Edge fires both long-press and
+        // the native contextmenu event.
+        if (document.querySelector('#modalRoot .action-sheet')) return;
         const id = row.dataset.mid;
         const message = await TP.db.get('messages', id);
         if (!message) return;
@@ -817,6 +833,7 @@
         const row = e.target.closest('.msg-row');
         if (!row) return;
         e.preventDefault();
+        clearPress();
         openGroupMessageActions(row);
       });
 

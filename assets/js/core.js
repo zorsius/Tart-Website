@@ -21,6 +21,7 @@
     forumIntervalMax: 60,
     wallpaper: null,
     lockWallpaper: null,
+    musicFloatEnabled: true,
     fontCss: '',
     customFont: null,
     user: {
@@ -400,6 +401,8 @@
       if (closed) return;
       closed = true;
       backdrop.classList.remove('open');
+      // Stop the closing backdrop from swallowing taps on the page underneath.
+      backdrop.style.pointerEvents = 'none';
       setTimeout(() => {
         backdrop.remove();
         unlockBodyScroll();
@@ -469,6 +472,10 @@
       const finish = value => {
         if (settled) return;
         settled = true;
+        // Android Edge can leave the sheet's backdrop on screen during the
+        // close transition; remove it immediately so it cannot cover the
+        // composer or the chat back button.
+        handle.el.remove();
         handle.close();
         resolve(value);
       };
@@ -683,6 +690,7 @@
     _token: 0,
     _destroyFns: [],
     _navBusy: false,
+    _routeStack: [],
     async start() {
       if (!history.state || !history.state.tpRoute) {
         history.replaceState({ tpRoute: { name: 'home', params: {} }, tpDepth: 0 }, '');
@@ -691,11 +699,16 @@
       await this.render(initial, { initial: true });
       window.addEventListener('popstate', (e) => {
         const route = (e.state && e.state.tpRoute) || { name: 'home', params: {} };
+        // Hardware/browser back should consume one in-app level too.
+        this._routeStack.pop();
         this.render(route, { back: true });
       });
     },
     go(route, { replace = false } = {}) {
       if (typeof route === 'string') route = { name: route, params: {} };
+      if (!replace && this.current && this.current.name) {
+        this._routeStack.push({ name: this.current.name, params: { ...(this.current.params || {}) } });
+      }
       const state = { tp: true, tpRoute: route, tpDepth: (history.state && history.state.tpDepth || 0) + (replace ? 0 : 1) };
       if (replace) history.replaceState(state, '');
       else history.pushState(state, '');
@@ -703,6 +716,23 @@
     },
     back() {
       if (this.current.name === 'home') return;
+      // Android Edge can fire two click events for one tap. Debounce so a single
+      // tap never pops two history entries (often landing back on home).
+      const now = Date.now();
+      if (this._lastBackAt && now - this._lastBackAt < 600) return;
+      this._lastBackAt = now;
+      const previous = this._routeStack.pop();
+      if (previous) {
+        // Replace the current browser entry with the previous in-app screen so
+        // the visible route and history stay in sync.
+        history.replaceState({
+          tp: true,
+          tpRoute: previous,
+          tpDepth: Math.max(0, (history.state && history.state.tpDepth || 1) - 1)
+        }, '');
+        this.render(previous, { back: true });
+        return;
+      }
       history.back();
     },
     home() {

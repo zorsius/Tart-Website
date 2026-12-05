@@ -127,6 +127,11 @@
     };
     const render = async () => {
       if (!TP.music || rendering) return;
+      if (TP.settings && TP.settings.musicFloatEnabled === false) {
+        el.hidden = true;
+        el.dataset.signature = '';
+        return;
+      }
       // Do not hydrate the floating player while the page is backgrounded. This
       // avoids 3-second DB reads and DOM writes that make Android more likely
       // to kill the page while another app is in front.
@@ -249,6 +254,7 @@
       setTimeout(render, 60);
     });
     window.addEventListener('tp:music-state', render);
+    window.addEventListener('tp:settings', render);
     window.addEventListener('tp:navigated', () => setTimeout(render, 80));
     window.addEventListener('tp:visible', render);
     window.addEventListener('resize', () => {
