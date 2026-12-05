@@ -47,6 +47,8 @@
 .chat-nav-left, .chat-nav-right { display: flex; align-items: center; height: 36px; }
 .chat-nav-right { justify-content: flex-end; }
 .chat-back {
+  position: relative;
+  z-index: 20;
   width: 38px;
   height: 36px;
   display: grid;
