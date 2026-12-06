@@ -116,6 +116,8 @@
       await TP.contacts.deleteContact(contact);
     });
     handle.card.querySelector('#saveCharacter').addEventListener('click', async () => {
+      const saveBtn = handle.card.querySelector('#saveCharacter');
+      if (saveBtn.disabled) return;
       const name = handle.card.querySelector('#charName').value.trim();
       if (!name) { TP.ui.toast('请先填写角色姓名', { type: 'error' }); return; }
       const personality = handle.card.querySelector('#charPersonality').value.trim();
@@ -142,11 +144,22 @@
         createdAt: contact ? contact.createdAt : Date.now(),
         updatedAt: Date.now()
       };
-      await TP.db.put('contacts', row);
-      if (isNew && TP.cardlib) await TP.cardlib.ensureCharacterEmoji(row.id);
+      saveBtn.disabled = true;
+      try {
+        await TP.db.put('contacts', row);
+      } catch (err) {
+        console.error('Character save failed:', err);
+        saveBtn.disabled = false;
+        TP.ui.toast(`保存失败：${err.message || '本地存储不可用'}`, { type: 'error', duration: 3600 });
+        return;
+      }
       handle.close();
       TP.ui.toast(isNew ? '角色档案已创建' : '角色档案已保存', { type: 'success' });
       TP.router.refresh();
+      // This is only a cosmetic emoji card; never let it block or undo the save.
+      if (isNew && TP.cardlib) {
+        TP.cardlib.ensureCharacterEmoji(row.id).catch(err => console.warn('Emoji card skipped:', err));
+      }
     });
   }
 
