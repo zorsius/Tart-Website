@@ -877,6 +877,15 @@
     ].join('\n');
   }
 
+  function bubbleThemeFlags(css) {
+    // Pure string sniffing: no CSS execution, no JS eval. Themes can opt in by
+    // defining this custom property in their bubble CSS.
+    const source = String(css || '');
+    const flags = [];
+    if (source.includes('--kk-translation-inside')) flags.push('data-kk-translation-inside="1"');
+    return flags.join(' ');
+  }
+
   function quoteHTML(quote) {
     if (!quote) return '';
     return `<div class="bubble-quote"><span>${quote.sender === 'user' ? '你' : esc(quote.name || 'TA')}：</span>${esc(quote.text || '[消息]')}</div>`;
@@ -1374,7 +1383,8 @@
       const customBubbleStyle = contact.bubbleCss
         ? `<style id="chatBubbleCustomCss">${bubbleCssText(contact.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>`
         : '';
-      const html = `<div class="app-view chat-view ${locked ? 'chat-locked' : ''}" ${customBg}>
+      const themeFlags = bubbleThemeFlags(contact.bubbleCss);
+      const html = `<div class="app-view chat-view hb-chat-page ${locked ? 'chat-locked' : ''}" ${customBg} ${themeFlags}>
         ${customBubbleStyle}
         <header class="chat-navbar tart-glass">
           <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回">${TP.icon('chevron-left', 27)}</button></div>

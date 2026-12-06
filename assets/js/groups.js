@@ -38,6 +38,11 @@
     return `<span>${esc(message.text || '')}</span>`;
   }
 
+  function groupThemeFlags(css) {
+    const source = String(css || '');
+    return source.includes('--kk-translation-inside') ? 'data-kk-translation-inside="1"' : '';
+  }
+
   function forceGroupBubbleCss(css) {
     let source = TP.util.sanitizeBubbleCss(css).trim();
     if (source && !source.includes('{')) source = `.message { ${source} }`;
@@ -663,7 +668,8 @@
       }
       const bg = groupBg ? `style="--chat-bg-image:url('${escAttr(groupBg)}')"` : '';
       const bubbleStyle = group.bubbleCss ? `<style id="groupBubbleCustomCss">${forceGroupBubbleCss(group.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>` : '';
-      const html = `<div class="app-view chat-view group-chat-view" ${bg}>
+      const themeFlags = groupThemeFlags(group.bubbleCss);
+      const html = `<div class="app-view chat-view hb-chat-page group-chat-view" ${bg} ${themeFlags}>
         ${bubbleStyle}
         <header class="chat-navbar tart-glass">
           <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回">${TP.icon('chevron-left', 27)}</button></div>
