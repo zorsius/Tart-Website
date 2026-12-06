@@ -1339,7 +1339,22 @@
         lock = { ...relevant, requesterName: requester ? requester.name : '对方' };
       }
       const locked = lock && lock.status === 'active';
-      const customBg = contact.chatBg ? `style="--chat-bg-image:url('${escAttr(contact.chatBg)}')"` : '';
+      let contactBg = contact.chatBg;
+      if (document.documentElement.classList.contains('ios-safe') && contactBg &&
+          contactBg.startsWith('data:image') && contactBg.length > 1500000) {
+        try {
+          const compressed = await TP.files.compressDataUrl(contactBg, { max: 1600, quality: 0.86 });
+          if (compressed && compressed.length < contactBg.length) {
+            contactBg = compressed;
+            contact.chatBg = compressed;
+            contact.updatedAt = Date.now();
+            await TP.db.put('contacts', contact);
+          }
+        } catch (_) {
+          contactBg = null;
+        }
+      }
+      const customBg = contactBg ? `style="--chat-bg-image:url('${escAttr(contactBg)}')"` : '';
       // Keep the initial DOM bounded on long chats; iOS memory is the limiting
       // factor when music, images and bubble CSS are used together.
       const pageSize = 120;

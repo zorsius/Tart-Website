@@ -113,6 +113,25 @@
     return message;
   }
 
+  function trimGroupDom(root) {
+    if (!document.documentElement.classList.contains('ios-safe')) return;
+    const list = root.querySelector('#groupMessages');
+    const scroll = root.querySelector('#groupChatScroll');
+    if (!list) return;
+    const rows = Array.from(list.querySelectorAll('[data-mid]'));
+    if (rows.length <= 200) return;
+    const removeCount = rows.length - 160;
+    const oldHeight = scroll ? scroll.scrollHeight : 0;
+    for (let i = 0; i < removeCount; i++) {
+      const row = rows[i];
+      if (!row) continue;
+      const prev = row.previousElementSibling;
+      if (prev && prev.classList.contains('chat-time')) prev.remove();
+      row.remove();
+    }
+    if (scroll) scroll.scrollTop = Math.max(0, scroll.scrollTop - (oldHeight - scroll.scrollHeight));
+  }
+
   function appendMessage(root, message, group, members) {
     const list = root.querySelector('#groupMessages');
     if (!list) return;
@@ -120,6 +139,7 @@
     list.insertAdjacentHTML('beforeend', messageHTML(message, group, members));
     const scroll = root.querySelector('#groupChatScroll');
     if (scroll) scroll.scrollTop = scroll.scrollHeight;
+    trimGroupDom(root);
   }
 
   function showTyping(root, visible) {
@@ -624,7 +644,24 @@
         lastTs = m.createdAt;
       });
       if (!body) body = `<div class="chat-empty-intro group-empty"><div class="chat-empty-avatar">${TP.ui.avatar(group, 66)}</div><h3>${esc(group.name)}</h3><p>${members.length} 位角色在群里。说第一句话吧。</p></div>`;
-      const bg = group.chatBg ? `style="--chat-bg-image:url('${escAttr(group.chatBg)}')"` : '';
+      let groupBg = group.chatBg;
+      // Compress oversized legacy backgrounds before they are attached to the
+      // page. An old uncompressed photo can still OOM iOS during CSS decode.
+      if (document.documentElement.classList.contains('ios-safe') && groupBg &&
+          groupBg.startsWith('data:image') && groupBg.length > 1500000) {
+        try {
+          const compressed = await TP.files.compressDataUrl(groupBg, { max: 1600, quality: 0.86 });
+          if (compressed && compressed.length < groupBg.length) {
+            groupBg = compressed;
+            group.chatBg = compressed;
+            group.updatedAt = Date.now();
+            await TP.db.put('groups', group);
+          }
+        } catch (_) {
+          groupBg = null;
+        }
+      }
+      const bg = groupBg ? `style="--chat-bg-image:url('${escAttr(groupBg)}')"` : '';
       const bubbleStyle = group.bubbleCss ? `<style id="groupBubbleCustomCss">${forceGroupBubbleCss(group.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>` : '';
       const html = `<div class="app-view chat-view group-chat-view" ${bg}>
         ${bubbleStyle}
