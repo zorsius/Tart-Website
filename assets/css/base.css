@@ -850,6 +850,14 @@ select {
 }
 .modal-backdrop.open { opacity: 1; }
 .modal-backdrop:not(.open) { pointer-events: none; }
+/* Keep bottom sheet footers above the iOS keyboard. */
+html.keyboard-open .modal-backdrop {
+  box-sizing: border-box;
+  padding-bottom: var(--keyboard-height, 0px);
+}
+html.keyboard-open .modal-backdrop .modal-card {
+  max-height: calc(var(--vv-height, 100vh) - 12px);
+}
 .modal-card {
   position: relative;
   width: 100%;
