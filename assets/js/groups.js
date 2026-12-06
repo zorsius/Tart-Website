@@ -116,6 +116,7 @@
   function appendMessage(root, message, group, members) {
     const list = root.querySelector('#groupMessages');
     if (!list) return;
+    if (list.querySelector(`[data-mid="${message.id}"]`)) return;
     list.insertAdjacentHTML('beforeend', messageHTML(message, group, members));
     const scroll = root.querySelector('#groupChatScroll');
     if (scroll) scroll.scrollTop = scroll.scrollHeight;
@@ -712,6 +713,41 @@
           if (start === 0) loadEarlierBtn.remove();
         });
       }
+      let syncingGroupMessages = false;
+      async function syncGroupMessages() {
+        if (syncingGroupMessages || !groupMessagesEl) return;
+        syncingGroupMessages = true;
+        try {
+          const all = (await TP.db.getAllBy('messages', 'contactId', group.id)).sort((a, b) => a.createdAt - b.createdAt);
+          const rendered = Array.from(groupMessagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
+          const latestRendered = rendered.length ? rendered[rendered.length - 1] : '';
+          const latestIndex = latestRendered ? all.findIndex(m => m.id === latestRendered) : -1;
+          if (latestIndex < 0) {
+            if (all.length) TP.router.refresh();
+            return;
+          }
+          const renderedSet = new Set(rendered);
+          const newer = all.slice(latestIndex + 1).filter(m => !renderedSet.has(m.id));
+          newer.forEach(message => appendMessage(root, message, group, members));
+        } catch (_) {
+          // Retry on the next visibility change or poll.
+        } finally {
+          syncingGroupMessages = false;
+        }
+      }
+      const groupSyncTimer = setInterval(syncGroupMessages, 5000);
+      const onGroupVisible = () => syncGroupMessages();
+      window.addEventListener('tp:visible', onGroupVisible);
+      window.addEventListener('focus', onGroupVisible);
+      window.addEventListener('pageshow', onGroupVisible);
+      document.addEventListener('visibilitychange', onGroupVisible);
+      if (ctx) ctx.onDestroy(() => {
+        clearInterval(groupSyncTimer);
+        window.removeEventListener('tp:visible', onGroupVisible);
+        window.removeEventListener('focus', onGroupVisible);
+        window.removeEventListener('pageshow', onGroupVisible);
+        document.removeEventListener('visibilitychange', onGroupVisible);
+      });
       function onGroupMessageUpdated(e) {
         const message = e.detail;
         if (!message || message.contactId !== group.id) return;

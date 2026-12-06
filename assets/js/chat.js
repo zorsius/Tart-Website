@@ -1675,29 +1675,28 @@
       // whenever the chat becomes visible again.
       let syncingVisibleMessages = false;
       async function syncVisibleMessages() {
-        if (syncingVisibleMessages || document.hidden) return;
+        // Do not check document.hidden here: some Android WebViews keep reporting
+        // hidden=true after returning, which used to stop all reconciliation.
+        if (syncingVisibleMessages) return;
         syncingVisibleMessages = true;
         try {
           const all = (await TP.db.getAllBy('messages', 'contactId', contact.id)).sort((a, b) => a.createdAt - b.createdAt);
           const rendered = Array.from(messagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
           const renderedSet = new Set(rendered);
-          const missing = all.filter(m => !renderedSet.has(m.id));
           const latestDb = all.length ? all[all.length - 1].id : '';
           const latestRendered = rendered.length ? rendered[rendered.length - 1] : '';
-          const latestRenderedMessage = latestRendered ? all.find(m => m.id === latestRendered) : null;
-          if (!latestRenderedMessage) {
+          const latestIndex = latestRendered ? all.findIndex(m => m.id === latestRendered) : -1;
+          if (latestIndex < 0) {
             if (all.length) TP.router.refresh();
             return;
           }
-          // Older messages intentionally omitted by pagination are not "new".
-          const newerMissing = latestRenderedMessage
-            ? missing.filter(m => m.createdAt > latestRenderedMessage.createdAt)
-            : missing;
+          // Compare by ordered DB position, not by millisecond timestamp: two
+          // messages can share the same createdAt value.
+          const newerMissing = all.slice(latestIndex + 1).filter(m => !renderedSet.has(m.id));
           if (!newerMissing.length && latestDb === latestRendered) return;
-          const onlyAppended = newerMissing.length > 0 && all.length >= rendered.length;
-          if (!onlyAppended) { TP.router.refresh(); return; }
+          if (!newerMissing.length) { TP.router.refresh(); return; }
           const locks = await getLocks().catch(() => []);
-          if (newerMissing.length) setTyping(false);
+          setTyping(false);
           newerMissing.forEach(message => appendChatMessage(message, locks));
         } catch (_) {
           // Next visibility change will retry.
@@ -1787,7 +1786,7 @@
         }).catch(() => {});
       }
       const onDocumentVisible = () => {
-        if (document.hidden) return;
+        // Reconcile even if the WebView still reports hidden=true.
         syncVisibleMessages();
         maybeShowAvatarPrompt();
       };
