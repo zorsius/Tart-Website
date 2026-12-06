@@ -120,6 +120,9 @@
 
   function trimGroupDom(root) {
     if (!document.documentElement.classList.contains('ios-safe')) return;
+    // Keep complete history for small groups; only trim when the user has a
+    // "load earlier" control to get older messages back.
+    if (!root.querySelector('#groupLoadEarlier')) return;
     const list = root.querySelector('#groupMessages');
     const scroll = root.querySelector('#groupChatScroll');
     if (!list) return;
@@ -157,7 +160,7 @@
   }
 
   async function pickGroupUserText(groupId) {
-    const messages = await TP.db.getAllBy('messages', 'contactId', groupId);
+    const messages = await TP.db.recentMessages(groupId, 400);
     const userTexts = messages.filter(m => m.sender === 'user' && m.type === 'text' && m.text);
     return userTexts.length ? userTexts[Math.floor(Math.random() * userTexts.length)] : null;
   }
@@ -189,7 +192,7 @@
       : (Math.random() < 0.55 ? 1 : randomInt(2, maxResponders));
     const responders = shuffled.slice(0, replyCount);
     const cards = await TP.db.all('cards');
-    const history = (await TP.db.getAllBy('messages', 'contactId', group.id))
+    const history = (await TP.db.recentMessages(group.id, 200))
       .filter(m => ['user', 'role'].includes(m.sender) && m.type === 'text' && m.text);
     let sent = 0;
     let missing = false;
@@ -628,22 +631,22 @@
 
   TP.screens.groupChat = {
     async render(params = {}) {
-      const [group, contacts, messages] = await Promise.all([
+      const [group, contacts, recent] = await Promise.all([
         TP.db.get('groups', params.id),
         TP.db.all('contacts'),
-        TP.db.getAllBy('messages', 'contactId', params.id)
+        TP.db.recentMessages(params.id, 61)
       ]);
       if (!group) return { html: `<div class="app-view">${TP.ui.navbar('群聊', { back: true })}<div class="screen-scroll">${TP.ui.emptyState('users', '群聊不存在')}</div></div>` };
+      const hasOlderMessages = recent.length > 60;
+      const messages = hasOlderMessages ? recent.slice(1) : recent;
       messages.sort((a, b) => a.createdAt - b.createdAt);
       const members = (group.memberIds || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
       // Large group histories are a common cause of iOS WebKit OOM crashes.
       // Render the latest page first and let the user load older messages on demand.
-      const pageSize = 60;
-      const pageStart = Math.max(0, messages.length - pageSize);
       let body = '';
-      if (pageStart > 0) body += `<button class="group-load-earlier" id="groupLoadEarlier" type="button">查看更早之前的消息</button>`;
-      let lastTs = pageStart > 0 ? messages[pageStart - 1].createdAt : 0;
-      messages.slice(pageStart).forEach(m => {
+      if (hasOlderMessages) body += `<button class="group-load-earlier" id="groupLoadEarlier" type="button">查看更早之前的消息</button>`;
+      let lastTs = 0;
+      messages.forEach(m => {
         if (!lastTs || m.createdAt - lastTs > 5 * 60 * 1000) body += `<div class="chat-time"><span>${esc(groupTime(m.createdAt))}</span></div>`;
         body += messageHTML(m, group, members);
         lastTs = m.createdAt;
@@ -711,12 +714,13 @@
     },
 
     async mount(root, params, ctx) {
-      const [group, contacts, msgs] = await Promise.all([
+      const [group, contacts, recent] = await Promise.all([
         TP.db.get('groups', params.id),
         TP.db.all('contacts'),
-        TP.db.getAllBy('messages', 'contactId', params.id)
+        TP.db.recentMessages(params.id, 61)
       ]);
       if (!group) return;
+      const msgs = recent.length > 60 ? recent.slice(1) : recent;
       const groupBack = root.querySelector('.js-nav-back');
       if (groupBack) {
         let backTapped = false;
@@ -731,19 +735,18 @@
         });
       }
       const members = (group.memberIds || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
-      const allGroupMessages = msgs.slice().sort((a, b) => a.createdAt - b.createdAt);
       const groupMessagesEl = root.querySelector('#groupMessages');
       const loadEarlierBtn = root.querySelector('#groupLoadEarlier');
       if (loadEarlierBtn && groupMessagesEl) {
-        loadEarlierBtn.addEventListener('click', () => {
+        loadEarlierBtn.addEventListener('click', async () => {
           const first = groupMessagesEl.querySelector('[data-mid]');
           const oldestId = first?.dataset.mid;
-          const index = oldestId ? allGroupMessages.findIndex(m => m.id === oldestId) : 0;
-          if (index <= 0) { loadEarlierBtn.remove(); return; }
-          const start = Math.max(0, index - 60);
-          const chunk = allGroupMessages.slice(start, index);
+          const oldest = oldestId ? await TP.db.get('messages', oldestId) : null;
+          if (!oldest) { loadEarlierBtn.remove(); return; }
+          const chunk = await TP.db.messagesBefore(group.id, oldest.createdAt, 60);
+          if (!chunk.length) { loadEarlierBtn.remove(); return; }
           let html = '';
-          let lastTs = start > 0 ? allGroupMessages[start - 1].createdAt : 0;
+          let lastTs = 0;
           chunk.forEach(m => {
             if (!lastTs || m.createdAt - lastTs > 5 * 60 * 1000) html += `<div class="chat-time"><span>${esc(groupTime(m.createdAt))}</span></div>`;
             html += messageHTML(m, group, members);
@@ -753,7 +756,7 @@
           const oldTop = scroll.scrollTop;
           loadEarlierBtn.insertAdjacentHTML('afterend', html);
           scroll.scrollTop = oldTop + (scroll.scrollHeight - oldHeight);
-          if (start === 0) loadEarlierBtn.remove();
+          if (chunk.length < 60) loadEarlierBtn.remove();
         });
       }
       let syncingGroupMessages = false;
@@ -761,7 +764,7 @@
         if (syncingGroupMessages || !groupMessagesEl) return;
         syncingGroupMessages = true;
         try {
-          const all = (await TP.db.getAllBy('messages', 'contactId', group.id)).sort((a, b) => a.createdAt - b.createdAt);
+          const all = await TP.db.recentMessages(group.id, 240);
           const rendered = Array.from(groupMessagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
           const latestRendered = rendered.length ? rendered[rendered.length - 1] : '';
           const latestIndex = latestRendered ? all.findIndex(m => m.id === latestRendered) : -1;

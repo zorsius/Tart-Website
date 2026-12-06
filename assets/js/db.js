@@ -1,10 +1,10 @@
 (function () {
   const DB_NAME = 'tart_phone';
-  const DB_VERSION = 4;
+  const DB_VERSION = 5;
   const STORES = {
     meta: { keyPath: 'key' },
     contacts: { keyPath: 'id' },
-    messages: { keyPath: 'id', indexes: [['contactId', 'contactId'], ['createdAt', 'createdAt']] },
+    messages: { keyPath: 'id', indexes: [['contactId', 'contactId'], ['createdAt', 'createdAt'], ['contactIdCreatedAt', ['contactId', 'createdAt']]] },
     photos: { keyPath: 'id' },
     music: { keyPath: 'id' },
     moments: { keyPath: 'id' },
@@ -132,6 +132,34 @@
     return requestToPromise(tx.objectStore(storeName).index(indexName).getAll(value));
   }
 
+  function readMessageCursor(contactId, upper, limit) {
+    return open().then(db => new Promise((resolve, reject) => {
+      const tx = db.transaction('messages', 'readonly');
+      const index = tx.objectStore('messages').index('contactIdCreatedAt');
+      const range = IDBKeyRange.bound([contactId, 0], [contactId, upper], false, true);
+      const out = [];
+      const req = index.openCursor(range, 'prev');
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor || out.length >= limit) {
+          resolve(out.reverse());
+          return;
+        }
+        out.push(cursor.value);
+        cursor.continue();
+      };
+    }));
+  }
+
+  async function recentMessages(contactId, limit = 121) {
+    return readMessageCursor(contactId, Number.MAX_SAFE_INTEGER, limit);
+  }
+
+  async function messagesBefore(contactId, beforeCreatedAt, limit = 60) {
+    return readMessageCursor(contactId, beforeCreatedAt, limit);
+  }
+
   async function getMeta(key, fallback = null) {
     const row = await get('meta', key);
     return row ? row.value : fallback;
@@ -159,6 +187,7 @@
   window.TP = window.TP || {};
   window.TP.db = {
     open, get, all, count, put, bulkPut, remove, clear, getAllBy, getMeta, setMeta, transaction,
+    recentMessages, messagesBefore,
     stores: STORES
   };
 })();

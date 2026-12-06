@@ -199,7 +199,7 @@
   }
 
   async function getLastUserMessage(contactId) {
-    const all = (await TP.db.getAllBy('messages', 'contactId', contactId)).sort((a, b) => a.createdAt - b.createdAt);
+    const all = await TP.db.recentMessages(contactId, 300);
     for (let i = all.length - 1; i >= 0; i--) {
       if (all[i].sender === 'user') return all[i];
     }
@@ -207,7 +207,7 @@
   }
 
   async function pickStolenUserMessage(contactId) {
-    const all = (await TP.db.getAllBy('messages', 'contactId', contactId)).sort((a, b) => a.createdAt - b.createdAt);
+    const all = await TP.db.recentMessages(contactId, 400);
     const pool = all.filter(message => message.sender === 'user'
       && message.type === 'text'
       && String(message.text || '').trim()
@@ -559,7 +559,7 @@
     if (!contact || state.busy[contactId]) return false;
     if (Math.random() * 100 >= clamp(contact.behavior?.proactiveChance ?? 18, 5, 50)) return false;
     if (await isChatLocked(contactId)) return false;
-    const all = (await TP.db.getAllBy('messages', 'contactId', contactId)).sort((a, b) => a.createdAt - b.createdAt);
+    const all = await TP.db.recentMessages(contactId, 200);
     const last = all[all.length - 1];
     if (last && last.sender === 'role' && Date.now() - last.createdAt < 1000 * 60 * 3) return false;
     const library = await getCardLibrary(contactId);
@@ -1041,7 +1041,7 @@
       // 12h after accepting, 5h after declining. Manual avatar changes bypass this.
       if (!force && cooldownUntil > now) return false;
       if (!force) {
-        const recent = await TP.db.getAllBy('messages', 'contactId', contactId).catch(() => []);
+        const recent = await TP.db.recentMessages(contactId, 100).catch(() => []);
         const pending = recent.some(m => m && m.meta?.roleAvatarRequest && !m.meta?.roleAvatarResolved && now - m.createdAt < 24 * 60 * 60 * 1000);
         if (pending) return false;
       }
@@ -1325,10 +1325,12 @@
       if (!contact) {
         return { html: `<div class="app-view">${TP.ui.navbar('聊天', { back: true })}<div class="screen-scroll">${TP.ui.emptyState('users', '这个人已经离开了', '角色可能已被删除。')}</div></div>` };
       }
-      const [messages, allLocks] = await Promise.all([
-        TP.db.getAllBy('messages', 'contactId', contact.id),
+      const [recentMessages, allLocks] = await Promise.all([
+        TP.db.recentMessages(contact.id, 121),
         TP.db.all('locks')
       ]);
+      const hasOlderMessages = recentMessages.length > 120;
+      const messages = hasOlderMessages ? recentMessages.slice(1) : recentMessages;
       messages.sort((a, b) => a.createdAt - b.createdAt);
       // clean expired active locks
       const now = Date.now();
@@ -1366,11 +1368,9 @@
       const customBg = contactBg ? `style="--chat-bg-image:url('${escAttr(contactBg)}')"` : '';
       // Keep the initial DOM bounded on long chats; iOS memory is the limiting
       // factor when music, images and bubble CSS are used together.
-      const pageSize = 120;
-      const pageStart = Math.max(0, messages.length - pageSize);
-      const visibleMessages = messages.slice(pageStart);
+      const visibleMessages = messages;
       const body = messages.length
-        ? `${pageStart > 0 ? '<button class="group-load-earlier" id="chatLoadEarlier" type="button">查看更早消息</button>' : ''}${renderMessages(contact, visibleMessages, locks)}`
+        ? `${hasOlderMessages ? '<button class="group-load-earlier" id="chatLoadEarlier" type="button">查看更早之前的消息</button>' : ''}${renderMessages(contact, visibleMessages, locks)}`
         : `<div class="chat-empty-intro">
         <div class="chat-empty-avatar">${TP.ui.avatar(contact, 66)}</div>
         <h3>${esc(displayName(contact))}</h3>
@@ -1549,7 +1549,8 @@
       const plusPanel = root.querySelector('#plusPanel');
       let quote = null;
       let lastMessageTs = 0;
-      const initialMessages = await TP.db.getAllBy('messages', 'contactId', contact.id);
+      const initialRecent = await TP.db.recentMessages(contact.id, 121);
+      const initialMessages = initialRecent.length > 120 ? initialRecent.slice(1) : initialRecent;
       initialMessages.sort((a, b) => a.createdAt - b.createdAt);
       lastMessageTs = initialMessages.length ? initialMessages[initialMessages.length - 1].createdAt : Date.now();
 
@@ -1566,13 +1567,13 @@
         loadEarlierBtn.addEventListener('click', async () => {
           const first = messagesEl.querySelector('[data-mid]');
           const oldestId = first?.dataset.mid;
-          const index = oldestId ? initialMessages.findIndex(m => m.id === oldestId) : 0;
-          if (index <= 0) { loadEarlierBtn.remove(); return; }
-          const start = Math.max(0, index - 120);
-          const chunk = initialMessages.slice(start, index);
+          const oldest = oldestId ? await TP.db.get('messages', oldestId) : null;
+          if (!oldest) { loadEarlierBtn.remove(); return; }
+          const chunk = await TP.db.messagesBefore(contact.id, oldest.createdAt, 60);
+          if (!chunk.length) { loadEarlierBtn.remove(); return; }
           const locks = await getLocks().catch(() => []);
           let html = '';
-          let lastTs = start > 0 ? initialMessages[start - 1].createdAt : 0;
+          let lastTs = 0;
           chunk.forEach(message => {
             if (!lastTs || message.createdAt - lastTs > 5 * 60 * 1000) html += timeChip(message.createdAt);
             html += messageHTML(message, contact, locks, null);
@@ -1582,7 +1583,7 @@
           const oldTop = scroll.scrollTop;
           loadEarlierBtn.insertAdjacentHTML('afterend', html);
           scroll.scrollTop = oldTop + (scroll.scrollHeight - oldHeight);
-          if (start === 0) loadEarlierBtn.remove();
+          if (chunk.length < 60) loadEarlierBtn.remove();
         });
       }
       const lockNow = await isChatLocked(contact.id);
@@ -1663,6 +1664,25 @@
       updateCountdowns();
       ctx.onDestroy(() => clearInterval(countdownTimer));
 
+      function trimChatDom() {
+        if (!document.documentElement.classList.contains('ios-safe')) return;
+        // Only trim when the "load earlier" control exists, so short chats keep
+        // their complete scroll history.
+        if (!root.querySelector('#chatLoadEarlier')) return;
+        const rows = Array.from(messagesEl.querySelectorAll('[data-mid]'));
+        if (rows.length <= 140) return;
+        const removeCount = rows.length - 100;
+        const oldHeight = scroll.scrollHeight;
+        for (let i = 0; i < removeCount; i++) {
+          const row = rows[i];
+          if (!row) continue;
+          const prev = row.previousElementSibling;
+          if (prev && prev.classList.contains('chat-time')) prev.remove();
+          row.remove();
+        }
+        scroll.scrollTop = Math.max(0, scroll.scrollTop - (oldHeight - scroll.scrollHeight));
+      }
+
       function appendChatMessage(message, locks) {
         if (root.querySelector(`[data-mid="${message.id}"]`)) return;
         const shouldStick = isNearBottom() || message.sender === 'user';
@@ -1678,6 +1698,7 @@
         }
         if (shouldStick) scrollToBottom('smooth');
         else showNewMessageHint();
+        trimChatDom();
       }
       function onChatMessage(e) {
         const message = e.detail;
@@ -1705,7 +1726,7 @@
         if (syncingVisibleMessages) return;
         syncingVisibleMessages = true;
         try {
-          const all = (await TP.db.getAllBy('messages', 'contactId', contact.id)).sort((a, b) => a.createdAt - b.createdAt);
+          const all = await TP.db.recentMessages(contact.id, 240);
           const rendered = Array.from(messagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
           const renderedSet = new Set(rendered);
           const latestDb = all.length ? all[all.length - 1].id : '';
@@ -1754,7 +1775,7 @@
           fresh.updatedAt = now;
           await TP.db.put('contacts', fresh);
         }
-        const pending = await TP.db.getAllBy('messages', 'contactId', contact.id).catch(() => []);
+        const pending = await TP.db.recentMessages(contact.id, 100).catch(() => []);
         for (const message of pending) {
           if (message.meta?.roleAvatarRequest && !message.meta?.roleAvatarResolved) {
             message.meta = { ...message.meta, roleAvatarResolved: true, roleAvatarDecision: 'declined' };
@@ -1790,7 +1811,7 @@
         if (document.hidden || avatarPrompting) return;
         const fresh = await TP.db.get('contacts', contact.id).catch(() => null);
         if (!fresh || Number(fresh.avatarCooldownUntil || 0) > Date.now()) return;
-        const messages = await TP.db.getAllBy('messages', 'contactId', contact.id).catch(() => []);
+        const messages = await TP.db.recentMessages(contact.id, 100).catch(() => []);
         const request = messages
           .filter(message => message.meta?.roleAvatarRequest && !message.meta?.roleAvatarResolved)
           .sort((a, b) => b.createdAt - a.createdAt)[0];
@@ -2167,8 +2188,7 @@
         // long-press timer and the native contextmenu event.
         if (document.querySelector('#modalRoot .action-sheet')) return;
         const id = row.dataset.mid;
-        const all = await TP.db.getAllBy('messages', 'contactId', contact.id);
-        const message = all.find(m => m.id === id);
+        const message = id ? await TP.db.get('messages', id) : null;
         if (!message) return;
         const canQuote = ['text', 'image', 'survey'].includes(message.type);
         const options = [];
@@ -2770,7 +2790,7 @@
           contact.updatedAt = Date.now();
           if (fromRole) contact.avatarCooldownUntil = Date.now() + 12 * 60 * 60 * 1000;
           await TP.db.put('contacts', contact);
-          const pendingRequests = await TP.db.getAllBy('messages', 'contactId', contact.id).catch(() => []);
+          const pendingRequests = await TP.db.recentMessages(contact.id, 100).catch(() => []);
           for (const request of pendingRequests) {
             if (request.meta?.roleAvatarRequest && !request.meta?.roleAvatarResolved) {
               request.meta = { ...request.meta, roleAvatarResolved: true };
