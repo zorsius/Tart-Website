@@ -119,8 +119,8 @@
     const scroll = root.querySelector('#groupChatScroll');
     if (!list) return;
     const rows = Array.from(list.querySelectorAll('[data-mid]'));
-    if (rows.length <= 200) return;
-    const removeCount = rows.length - 160;
+    if (rows.length <= 140) return;
+    const removeCount = rows.length - 100;
     const oldHeight = scroll ? scroll.scrollHeight : 0;
     for (let i = 0; i < removeCount; i++) {
       const row = rows[i];
@@ -633,10 +633,10 @@
       const members = (group.memberIds || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
       // Large group histories are a common cause of iOS WebKit OOM crashes.
       // Render the latest page first and let the user load older messages on demand.
-      const pageSize = 120;
+      const pageSize = 60;
       const pageStart = Math.max(0, messages.length - pageSize);
       let body = '';
-      if (pageStart > 0) body += `<button class="group-load-earlier" id="groupLoadEarlier" type="button">查看更早消息</button>`;
+      if (pageStart > 0) body += `<button class="group-load-earlier" id="groupLoadEarlier" type="button">查看更早之前的消息</button>`;
       let lastTs = pageStart > 0 ? messages[pageStart - 1].createdAt : 0;
       messages.slice(pageStart).forEach(m => {
         if (!lastTs || m.createdAt - lastTs > 5 * 60 * 1000) body += `<div class="chat-time"><span>${esc(groupTime(m.createdAt))}</span></div>`;
@@ -734,7 +734,7 @@
           const oldestId = first?.dataset.mid;
           const index = oldestId ? allGroupMessages.findIndex(m => m.id === oldestId) : 0;
           if (index <= 0) { loadEarlierBtn.remove(); return; }
-          const start = Math.max(0, index - 120);
+          const start = Math.max(0, index - 60);
           const chunk = allGroupMessages.slice(start, index);
           let html = '';
           let lastTs = start > 0 ? allGroupMessages[start - 1].createdAt : 0;
