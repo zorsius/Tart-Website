@@ -552,11 +552,13 @@
   }
 
   function openGroupCall(group, selected, video) {
+    if (document.querySelector('.group-call-screen') || document.querySelector('.group-call-mini')) return;
     const overlay = document.createElement('div');
     overlay.className = 'call-screen group-call-screen';
     overlay.innerHTML = `<div class="call-bg"></div>
       <video class="call-video" id="groupCallVideo" autoplay muted playsinline hidden></video>
       <div class="call-content">
+        <button class="call-minimize" id="groupCallMinimize">${TP.icon('chevron-down', 18)}<span>收起</span></button>
         <div class="call-top"><span class="call-type">${video ? '群视频通话' : '群语音通话'}</span><span id="groupCallTimer">正在接通…</span></div>
         <div class="call-person group-call-people">
           <div class="group-call-avatars">${selected.map(m => `<span>${TP.ui.avatar(m, 64)}<small>${esc(m.userRemark || m.name)}</small></span>`).join('')}</div>
@@ -574,15 +576,100 @@
     const timerEl = overlay.querySelector('#groupCallTimer');
     const videoEl = overlay.querySelector('#groupCallVideo');
     let stream = null, timer = null, seconds = 0, muted = false, cameraOn = false;
+    let miniEl = null, miniTimerEl = null, ended = false;
     const cameraBtn = overlay.querySelector('#groupCallCamera');
+    const formatTimer = () => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
     const stopCamera = () => {
-      if (!stream) return;
-      stream.getTracks().forEach(t => t.stop());
-      stream = null;
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      try { videoEl.pause(); } catch (_) {}
       videoEl.hidden = true;
       videoEl.srcObject = null;
       overlay.classList.remove('camera-on');
+      cameraOn = false;
+      cameraBtn?.classList.remove('active');
     };
+
+    function restoreGroupCall() {
+      if (ended) return;
+      overlay.hidden = false;
+      requestAnimationFrame(() => overlay.classList.add('visible'));
+      if (miniEl) { miniEl.remove(); miniEl = null; miniTimerEl = null; }
+    }
+
+    function minimizeGroupCall() {
+      if (overlay.hidden || miniEl || ended) return;
+      // Hiding the overlay keeps only one layout subtree alive; release the
+      // camera so a minimised video call does not hold a live video track
+      // (the biggest memory cost on iPhone). The camera button re-opens it.
+      if (cameraOn) stopCamera();
+      overlay.classList.remove('visible');
+      overlay.hidden = true;
+      const names = selected.map(m => m.userRemark || m.name).join('、');
+      miniEl = document.createElement('div');
+      miniEl.className = 'call-mini group-call-mini tart-glass';
+      miniEl.innerHTML = `<button class="call-mini-main" data-group-call-restore>
+          <span class="call-mini-avatar">${TP.ui.avatar(selected[0], 32)}</span>
+          <span class="call-mini-copy"><strong>${esc(group.name)} · ${selected.length} 人</strong><small id="groupCallMiniTimer">${seconds ? formatTimer() : '正在接通…'}</small></span>
+        </button>
+        <button class="call-mini-end" data-group-call-end aria-label="挂断">${TP.icon('phone', 17)}</button>`;
+      miniEl.title = names;
+      document.body.appendChild(miniEl);
+      miniTimerEl = miniEl.querySelector('#groupCallMiniTimer');
+      let miniMoved = false;
+      let miniDrag = null;
+      miniEl.querySelector('[data-group-call-restore]').addEventListener('click', () => {
+        if (!miniMoved) restoreGroupCall();
+      });
+      miniEl.querySelector('[data-group-call-end]').addEventListener('click', () => endGroupCall());
+      miniEl.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('[data-group-call-end]')) return;
+        const rect = miniEl.getBoundingClientRect();
+        miniMoved = false;
+        miniDrag = { startX: e.clientX, startY: e.clientY, left: rect.left, top: rect.top };
+        try { miniEl.setPointerCapture?.(e.pointerId); } catch (_) {}
+      });
+      miniEl.addEventListener('pointermove', (e) => {
+        if (!miniDrag) return;
+        const dx = e.clientX - miniDrag.startX;
+        const dy = e.clientY - miniDrag.startY;
+        if (!miniMoved && Math.hypot(dx, dy) < 5) return;
+        miniMoved = true;
+        const width = miniEl.offsetWidth;
+        const height = miniEl.offsetHeight;
+        miniEl.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, miniDrag.left + dx))}px`;
+        miniEl.style.top = `${Math.max(8, Math.min(window.innerHeight - height - 8, miniDrag.top + dy))}px`;
+        miniEl.style.right = 'auto';
+        miniEl.style.bottom = 'auto';
+      });
+      miniEl.addEventListener('pointerup', () => {
+        miniDrag = null;
+        if (miniMoved) setTimeout(() => { miniMoved = false; }, 80);
+      });
+      miniEl.addEventListener('pointercancel', () => { miniDrag = null; });
+    }
+
+    async function endGroupCall() {
+      if (ended) return;
+      ended = true;
+      clearInterval(timer);
+      timer = null;
+      stopCamera();
+      if (miniEl) { miniEl.remove(); miniEl = null; miniTimerEl = null; }
+      overlay.classList.remove('visible');
+      overlay.hidden = false;
+      setTimeout(() => overlay.remove(), 260);
+      const duration = seconds ? formatTimer() : '未接通';
+      try {
+        await putGroupMessage(group, {
+          sender: 'system', type: 'event',
+          text: `${video ? '群视频通话' : '群语音通话'} · ${duration}`, read: true
+        });
+      } catch (_) {}
+      if (TP.router.current.name === 'groupChat' && TP.router.current.params.id === group.id) TP.router.refresh();
+    }
     const startCamera = async () => {
       if (!video || !navigator.mediaDevices?.getUserMedia) return;
       try {
@@ -613,20 +700,12 @@
     });
     timer = setInterval(() => {
       seconds++;
-      timerEl.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+      const label = formatTimer();
+      timerEl.textContent = label;
+      if (miniTimerEl) miniTimerEl.textContent = label;
     }, 1000);
-    overlay.querySelector('#groupCallEnd').addEventListener('click', async () => {
-      clearInterval(timer);
-      stopCamera();
-      overlay.classList.remove('visible');
-      setTimeout(() => overlay.remove(), 260);
-      const duration = seconds ? `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}` : '未接通';
-      await putGroupMessage(group, {
-        sender: 'system', type: 'event',
-        text: `${video ? '群视频通话' : '群语音通话'} · ${duration}`, read: true
-      });
-      if (TP.router.current.name === 'groupChat' && TP.router.current.params.id === group.id) TP.router.refresh();
-    });
+    overlay.querySelector('#groupCallEnd').addEventListener('click', () => endGroupCall());
+    overlay.querySelector('#groupCallMinimize')?.addEventListener('click', minimizeGroupCall);
   }
 
   TP.screens.groupChat = {
