@@ -1010,6 +1010,9 @@
 .call-mini-copy small { font-size: 7.5px; color: var(--text-2); }
 .call-mini-end { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: #ec5b60; flex: none; }
 .call-mini { touch-action: none; }
+/* group call mini window: no blur layers, minimal compositing cost */
+.group-call-mini { contain: layout style paint; }
+.group-call-mini .call-mini-avatar .avatar { border-radius: 50%; }
 /* group call */
 .group-call-people { gap: 14px; }
 .group-call-avatars { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; max-width: 320px; }
