@@ -108,6 +108,16 @@
     }
   }
 
+  function pause() {
+    stopTimer();
+    if (state.audio && state.playing) {
+      try { state.audio.pause(); } catch (_) {}
+    }
+    state.playing = false;
+    // Keep the object URL/track so the floating bar can resume it manually.
+    emit();
+  }
+
   function stop() {
     stopTimer();
     if (state.audio) {
@@ -122,9 +132,9 @@
   }
 
   function toggle() {
-    if (state.playing) { stop(); return false; }
-    start();
-    return true;
+    if (state.playing) { pause(); return false; }
+    if (state.trackId) { start(state.trackId); return true; }
+    return false;
   }
 
   function setTrack(trackId) {
@@ -199,7 +209,8 @@
   TP.whitenoise = {
     TIMERS, getState, loadTracks, importFiles, removeTrack,
     isPlaying: () => state.playing,
-    start, stop, toggle, setTrack, setTimer
+    hasActive: () => !!(state.trackId && state.objectUrl),
+    start, stop, pause, toggle, setTrack, setTimer
   };
 
   TP.screens.whitenoise = {

@@ -222,6 +222,8 @@
 
   async function getCardLibrary(contactId) {
     try {
+      // Avatars are never part of the reply pool; skipping them avoids
+      // carrying large image data URLs in memory during every role reply.
       const all = (await TP.db.all('cards')).map(TP.cardlib.normalizeCard);
       return {
         all,
@@ -736,35 +738,47 @@
       ['wallet', '钱包'], ['pocket', '口袋'], ['sofa', '沙发'],
       ['wardrobe', '衣柜'], ['bedside', '床头'], ['table', '茶几']
     ];
-    const totalMoney = randomInt(0, 20000);
+    // 30% chance this character hid nothing today.
+    const totalMoney = Math.random() < 0.3 ? 0 : randomInt(1, 20000);
     let remaining = totalMoney;
     let seized = 0;
     let seconds = 60;
     let ended = false;
+    const lines = ['不好我的私房钱！', '呜呜呜老婆把钱留给我一点', '好吧，我的私房钱你都可以拿走', '再给我留有一点点呗…老婆。'];
+    // Music / white noise must pause for the game and stay paused afterwards.
+    const music = TP.music?.player?.audio;
+    if (music && !music.paused) music.pause();
+    if (TP.whitenoise?.isPlaying?.()) TP.whitenoise.pause();
     const handle = TP.ui.modal(`<div class="confiscate-game">
-      <div class="confiscate-avatar">${TP.ui.avatar(contact, 92)}</div>
+      <div class="confiscate-person">
+        <div class="confiscate-avatar">${TP.ui.avatar(contact, 92)}</div>
+        <span class="confiscate-bubble" id="confiscateBubble" hidden></span>
+      </div>
       <h3>收缴 ${esc(displayName(contact))} 的私房钱</h3>
       <p class="confiscate-hint">60 秒内点开六个藏钱的地方，能搜到多少看运气。</p>
       <div class="confiscate-timer"><strong id="confiscateTimer">60</strong><span>秒</span></div>
       <div class="confiscate-grid">${spots.map(([key, label]) => `<button data-confiscate="${key}"><span>${TP.icon('search', 19)}</span><strong>${label}</strong><small>点击搜刮</small></button>`).join('')}</div>
       <p class="confiscate-total">已收缴 <strong id="confiscateTotal">¥0</strong></p>
+      <button class="btn btn-ghost btn-sm confiscate-end" id="confiscateEnd">提前结束</button>
       <div class="confiscate-result" id="confiscateResult" hidden></div>
     </div>`, { type: 'center', className: 'confiscate-card', dismissible: false });
     const timerEl = handle.card.querySelector('#confiscateTimer');
     const totalEl = handle.card.querySelector('#confiscateTotal');
     const resultEl = handle.card.querySelector('#confiscateResult');
+    const bubbleEl = handle.card.querySelector('#confiscateBubble');
     const buttons = Array.from(handle.card.querySelectorAll('[data-confiscate]'));
-    const finish = async () => {
+    const finish = async (reason = 'timeout') => {
       if (ended) return;
       ended = true;
       clearInterval(timer);
       buttons.forEach(btn => { btn.disabled = true; });
+      const title = reason === 'early' ? '提前结束' : reason === 'all' ? '搜刮结束' : '时间到';
       resultEl.hidden = false;
-      resultEl.innerHTML = `<strong>时间到</strong><span>这次一共收缴 ¥${seized.toLocaleString()}</span>`;
+      resultEl.innerHTML = `<strong>${title}</strong><span>这次一共收缴 ¥${seized.toLocaleString()}${seized === 0 ? '（没有找到私房钱）' : ''}</span>`;
       timerEl.textContent = '0';
       await createMessage(contact.id, {
         sender: 'system', type: 'event',
-        text: `【出气玩法】你收缴了${displayName(contact)}的私房钱 ¥${seized.toLocaleString()}。`,
+        text: seized ? `【出气玩法】你收缴了${displayName(contact)}的私房钱 ¥${seized.toLocaleString()}。` : `【出气玩法】这次没有找到${displayName(contact)}的私房钱。`,
         meta: { confiscateGame: true, amount: seized }
       }).catch(() => {});
       setTimeout(() => { try { handle.close(); } catch (_) {} }, 1600);
@@ -779,13 +793,21 @@
         btn.querySelector('small').textContent = `+ ¥${amount.toLocaleString()}`;
         btn.classList.add(amount > 0 ? 'found' : 'empty');
         totalEl.textContent = `¥${seized.toLocaleString()}`;
+        if (bubbleEl) {
+          bubbleEl.textContent = lines[Math.floor(Math.random() * lines.length)];
+          bubbleEl.hidden = false;
+          clearTimeout(bubbleEl._hideTimer);
+          bubbleEl._hideTimer = setTimeout(() => { bubbleEl.hidden = true; }, 2200);
+        }
+        if (buttons.every(b => b.disabled)) setTimeout(() => finish('all'), 500);
       });
     });
+    handle.card.querySelector('#confiscateEnd').addEventListener('click', () => finish('early'));
     const timer = setInterval(() => {
       if (!handle.card.isConnected) { clearInterval(timer); return; }
       seconds--;
       timerEl.textContent = String(Math.max(0, seconds));
-      if (seconds <= 0) finish();
+      if (seconds <= 0) finish('timeout');
     }, 1000);
   }
 
@@ -1359,7 +1381,7 @@
     document.body.appendChild(overlay);
     requestAnimationFrame(() => overlay.classList.add('visible'));
     let stream = null;
-    let startedAt = 0;
+    let startedAt = Date.now();
     let timer = null;
     let seconds = 0;
     let cameraOn = video;
@@ -1463,7 +1485,8 @@
       overlay.classList.remove('camera-on');
     }
     setTimeout(() => {
-      startedAt = Date.now();
+      // Keep the real start time; this timeout only updates the status label.
+      if (!startedAt) startedAt = Date.now();
       status.textContent = video ? '视频通话中 · 相机可随时开关' : '通话中';
       timer = setInterval(() => {
         seconds++;
@@ -1502,7 +1525,9 @@
       overlay.hidden = false;
       overlay.classList.remove('visible');
       setTimeout(() => overlay.remove(), 260);
-      const duration = seconds ? `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}` : '未接通';
+      const elapsed = startedAt ? Math.floor((Date.now() - startedAt) / 1000) : 0;
+      const total = Math.max(seconds, elapsed);
+      const duration = total ? `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}` : '未接通';
       TP.chatEngine.addSystem(contact.id, `${video ? '视频通话' : '语音通话'} · ${duration}`).finally(() => TP.router.refresh());
     }
     overlay.querySelector('#callEnd').addEventListener('click', end);
@@ -1991,7 +2016,7 @@
         if (syncingVisibleMessages) return;
         syncingVisibleMessages = true;
         try {
-          const all = await TP.db.recentMessages(contact.id, 240);
+          const all = await TP.db.recentMessages(contact.id, 80);
           const rendered = Array.from(messagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
           const renderedSet = new Set(rendered);
           const latestDb = all.length ? all[all.length - 1].id : '';

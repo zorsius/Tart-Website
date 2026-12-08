@@ -577,6 +577,7 @@
     const videoEl = overlay.querySelector('#groupCallVideo');
     let stream = null, timer = null, seconds = 0, muted = false, cameraOn = false;
     let miniEl = null, miniTimerEl = null, ended = false;
+    const startedAt = Date.now();
     const cameraBtn = overlay.querySelector('#groupCallCamera');
     const formatTimer = () => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
     const stopCamera = () => {
@@ -661,7 +662,9 @@
       overlay.classList.remove('visible');
       overlay.hidden = false;
       setTimeout(() => overlay.remove(), 260);
-      const duration = seconds ? formatTimer() : '未接通';
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      const total = Math.max(seconds, elapsed);
+      const duration = total ? `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}` : '未接通';
       try {
         await putGroupMessage(group, {
           sender: 'system', type: 'event',
@@ -843,7 +846,7 @@
         if (syncingGroupMessages || !groupMessagesEl) return;
         syncingGroupMessages = true;
         try {
-          const all = await TP.db.recentMessages(group.id, 240);
+          const all = await TP.db.recentMessages(group.id, 80);
           const rendered = Array.from(groupMessagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
           const latestRendered = rendered.length ? rendered[rendered.length - 1] : '';
           const latestIndex = latestRendered ? all.findIndex(m => m.id === latestRendered) : -1;

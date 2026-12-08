@@ -146,8 +146,9 @@
         const track = player.queue[player.index];
         const audio = player.audio;
         const noisePlaying = !!TP.whitenoise?.isPlaying?.();
+        const noiseActive = noisePlaying || !!TP.whitenoise?.hasActive?.();
         // Avoid a DB read every 3 seconds when there is nothing to show.
-        if (!track && !noisePlaying) {
+        if (!track && !noiseActive) {
           el.hidden = true;
           el.dataset.signature = '';
           return;
@@ -156,14 +157,14 @@
         try { party = await TP.db.getMeta('listenParty', null); } catch (_) {}
         const together = !!(party && Array.isArray(party.contactIds) && party.contactIds.length);
         const musicShow = !!track && (!!(audio && audio.src) || together);
-        const show = !inMusic && (musicShow || noisePlaying);
+        const show = !inMusic && (musicShow || noiseActive);
         if (!show) el.dataset.signature = '';
         el.hidden = !show;
         if (!show) return;
         const playing = track ? !!(audio && !audio.paused) : noisePlaying;
         const title = track ? (track.title || '音乐') : '白噪音';
         const coverUrl = track ? (track.cover || '') : '';
-        const signature = `${track ? track.id : 'noise'}|${coverUrl}|${playing}|${noisePlaying}|${expanded}`;
+        const signature = `${track ? track.id : 'noise'}|${coverUrl}|${playing}|${noisePlaying}|${noiseActive}|${expanded}`;
         el.classList.toggle('expanded', expanded);
         el.classList.toggle('collapsed', !expanded);
         if (currentTrack && el.dataset.signature === signature) return;
@@ -196,7 +197,7 @@
           parts.push(`<button data-music-float="toggle" aria-label="${playing ? '暂停' : '播放'}">${TP.icon(playing ? 'pause' : 'play', 18)}</button>`);
           parts.push(`<button data-music-float="next" aria-label="下一首">${TP.icon('next', 17)}</button>`);
         }
-        parts.push(`<button data-music-float="noise" aria-label="${noisePlaying ? '暂停白噪音' : '开启白噪音'}">${TP.icon(noisePlaying ? 'pause' : 'headphones', 18)}</button>`);
+        parts.push(`<button data-music-float="noise" aria-label="${noisePlaying ? '暂停白噪音' : '继续白噪音'}">${TP.icon(noisePlaying ? 'pause' : 'play', 18)}</button>`);
         bar.innerHTML = parts.join('');
         el.classList.toggle('noise-only', !track);
       } finally {
