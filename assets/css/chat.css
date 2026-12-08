@@ -735,6 +735,21 @@ html.keyboard-open .chat-scroll { overscroll-behavior: contain; }
 .chat-lock-banner .lock-banner-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .lock-banner-btn.request { background: rgba(127,127,140,0.14); color: var(--text); }
 .lock-banner-btn.request:disabled { opacity: 0.45; }
+.user-lock-note {
+  align-self: center;
+  max-width: 88%;
+  margin: 8px auto;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 249, 229, 0.92);
+  border: 1px solid rgba(193, 157, 83, 0.28);
+  color: #5e4c2f;
+  font-size: 10px;
+  line-height: 1.6;
+}
+.user-lock-note summary { cursor: pointer; font-weight: 600; }
+.user-lock-note p { margin: 7px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-theme="dark"] .user-lock-note { background: rgba(62, 52, 35, 0.9); border-color: rgba(210, 175, 110, 0.25); color: #e5cfaa; }
 .lock-request-note { display: block; margin-top: 2px; color: var(--text-3); }
 /* phone check per-action consent switches */
 .permission-list .permission-sub { margin-left: 22px; opacity: 0.9; }

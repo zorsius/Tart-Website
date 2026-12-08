@@ -361,6 +361,14 @@ body.is-home-route .statusbar { display: none; }
 .home-scroll::-webkit-scrollbar,
 .chat-scroll::-webkit-scrollbar,
 .music-scroll::-webkit-scrollbar { display: none; }
+.whitenoise-hero {
+  padding: 24px 18px 18px;
+  text-align: center;
+}
+.whitenoise-hero h2 { margin: 8px 0 7px; font-family: var(--font-serif); font-size: 26px; }
+.whitenoise-hero p { margin: 0 auto 16px; max-width: 310px; color: var(--text-2); font-size: 11px; line-height: 1.7; }
+.whitenoise-hero .btn { max-width: 320px; margin: 0 auto; }
+.whitenoise-hero .form-hint { margin-top: 10px; }
 .settings-bottom-space { height: calc(42px + var(--safe-bottom)); }
 .muted { color: var(--text-2); }
 .danger-text { color: var(--danger) !important; }

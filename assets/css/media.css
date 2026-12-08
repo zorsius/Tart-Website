@@ -261,6 +261,9 @@
 .music-float-pulse { position: absolute; inset: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,0.7); }
 .music-float-pulse.playing { animation: floatPulse 2.2s ease-out infinite; }
 @keyframes floatPulse { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,0.36); } 70% { box-shadow: 0 0 0 12px rgba(255,255,255,0); } 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } }
+.music-float.noise-only .music-float-cover {
+  background: radial-gradient(circle at 35% 30%, #cfe8f2, #5f8fa6 65%, #3e6375);
+}
 .music-float-bar { display: none; align-items: center; gap: 1px; margin-left: 5px; }
 .music-float.expanded .music-float-bar { display: flex; }
 .music-float-bar button {
