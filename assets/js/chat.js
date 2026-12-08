@@ -1106,6 +1106,14 @@
       urls.push(match);
       return `__TP_BUBBLE_URL_${urls.length - 1}__`;
     });
+    // Parenthesised functions such as linear-gradient(...) must survive the
+    // property injector too; otherwise `(180deg, rgba(...)` is split at the
+    // comma/semicolon and the whole background-image declaration is dropped.
+    const funcs = [];
+    source = source.replace(/[a-z-]+\s*\((?:[^()]|\([^()]*\))*\)/gi, match => {
+      funcs.push(match);
+      return `__TP_BUBBLE_FN_${funcs.length - 1}__`;
+    });
     const scoped = source.replace(/([^{}]+)\{/g, (match, selector) => {
       const sel = selector.trim();
       if (!sel || sel.startsWith('@') || sel.includes('#chatMessages') || sel.includes('.hb-chat-page')) return match;
@@ -1117,23 +1125,30 @@
       if (!val || /!important/i.test(val)) return match;
       return `${prop}: ${val} !important${end === ';' ? ';' : ''}`;
     });
-    return injected.replace(/__TP_BUBBLE_URL_(\d+)__/g, (_, index) => urls[Number(index)] || '');
+    const restored = injected
+      .replace(/__TP_BUBBLE_FN_(\d+)__/g, (_, index) => funcs[Number(index)] || '')
+      .replace(/__TP_BUBBLE_URL_(\d+)__/g, (_, index) => urls[Number(index)] || '');
+    return restored;
   }
   const BUBBLE_TYPE_GUARD = '.bubble.message:is(.bubble-sticker, .bubble-media, .bubble-emoji-alone, .bubble-survey, .bubble-listen)';
 
+  // Cache the parsed style text. Re-emitting the same multi-KB custom CSS on
+  // every chat open/sync makes WebKit re-parse rules and re-request images,
+  // which is a real memory spike on iPhone.
+  const bubbleCssCache = new Map();
+
   function bubbleCssText(css) {
     if (!css) return '';
-    const raw = TP.util.sanitizeBubbleCss(css).trim();
-    // Last-resort raw layer: custom templates may define variables on :root,
-    // use complex selectors, or include image URLs that the scoping pass
-    // cannot safely rewrite. Keeping the original rules after the processed
-    // ones makes custom bubble images render even if scoping misses a rule.
-    const rawScoped = raw && !raw.includes('{') ? `.bubble { ${raw} }` : raw;
-    return [
+    const key = String(css);
+    if (bubbleCssCache.has(key)) return bubbleCssCache.get(key);
+    const processed = forceBubbleCss(css);
+    const text = [
       `${BUBBLE_TYPE_GUARD} { padding: revert !important; background: revert !important; box-shadow: revert !important; border-radius: revert !important; }`,
-      forceBubbleCss(css),
-      rawScoped
+      processed
     ].join('\n');
+    if (bubbleCssCache.size > 4) bubbleCssCache.clear();
+    bubbleCssCache.set(key, text);
+    return text;
   }
 
   function bubbleThemeFlags(css) {
