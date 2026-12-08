@@ -294,6 +294,7 @@
 
           ${group('关于', [
             row({ label: 'Tart网站公告', icon: 'megaphone', color: 'amber', attrs: 'data-nav="announcement"', chevron: true }),
+            row({ label: '诊断日志', sub: '查看闪退前最后的页面和错误记录', icon: 'help', color: 'blue', attrs: 'data-action="diagnostics"' }),
             row({ label: '关于 Tart', value: 'v2.0.0', icon: 'sparkles', color: 'rose', attrs: 'data-action="about"' })
           ])}
           <p class="settings-footnote">TART · A QUIET WORLD FOR YOUR CARDS<br>所有数据保存在浏览器本地 IndexedDB 中</p>
@@ -319,6 +320,10 @@
           </div>`,
           footer: `<button class="btn btn-primary btn-block" data-close-modal>知道了</button>`
         });
+      });
+      root.querySelector('[data-action="diagnostics"]')?.addEventListener('click', () => {
+        if (TP.diag?.panel) TP.diag.panel();
+        else TP.ui.toast('诊断日志尚未加载', { type: 'error' });
       });
       root.querySelector('[data-action="about"]').addEventListener('click', () => {
         TP.ui.sheet({

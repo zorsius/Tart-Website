@@ -1108,7 +1108,7 @@
     });
     const scoped = source.replace(/([^{}]+)\{/g, (match, selector) => {
       const sel = selector.trim();
-      if (!sel || sel.startsWith('@') || sel.includes('#chatMessages')) return match;
+      if (!sel || sel.startsWith('@') || sel.includes('#chatMessages') || sel.includes('.hb-chat-page')) return match;
       const parts = sel.split(',').map(part => `#chatMessages ${part.trim()}`).join(', ');
       return `${parts} {`;
     });
@@ -1119,7 +1119,7 @@
     });
     return injected.replace(/__TP_BUBBLE_URL_(\d+)__/g, (_, index) => urls[Number(index)] || '');
   }
-  const BUBBLE_TYPE_GUARD = '.bubble.message:not(.bubble-sticker):not(.bubble-media):not(.bubble-emoji-alone):not(.bubble-survey):not(.bubble-listen)';
+  const BUBBLE_TYPE_GUARD = '.bubble.message:is(.bubble-sticker, .bubble-media, .bubble-emoji-alone, .bubble-survey, .bubble-listen)';
 
   function bubbleCssText(css) {
     if (!css) return '';

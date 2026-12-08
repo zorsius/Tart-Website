@@ -102,27 +102,10 @@
 
   TP.diag = { add, snapshot, clear, panel };
 
-  // Auto-open when the URL has ?diag=1, and keep a visible floating button so
-  // the log can always be reopened after a reload.
-  let button = null;
-  function showButton() {
-    if (button || !document.body) return;
-    button = document.createElement('button');
-    button.id = 'tartDiagButton';
-    button.type = 'button';
-    button.textContent = '日志';
-    button.style.cssText = 'position:fixed;right:6px;bottom:96px;z-index:99998;padding:5px 7px;border-radius:8px;border:0;background:rgba(30,30,36,.82);color:#fff;font:10px/1.2 sans-serif;opacity:.72';
-    button.addEventListener('click', panel);
-    document.body.appendChild(button);
-  }
-
-  // Always available: the URL may not keep query parameters (GitHub Pages,
-  // in-app browsers, home-screen shortcuts), so the log button is permanent
-  // but tiny. Opening the panel is still a manual tap.
-  const start = () => showButton();
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
-  else start();
+  // The log is opened from 设置 → 诊断日志. Keep the query switch as a
+  // developer shortcut, but do not put a floating button on screen.
   if (/[?&]diag=1(?:&|$)/.test(location.search) || location.hash === '#diag') {
-    setTimeout(panel, 900);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(panel, 900), { once: true });
+    else setTimeout(panel, 900);
   }
 })();
