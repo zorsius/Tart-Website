@@ -735,6 +735,47 @@ html.keyboard-open .chat-scroll { overscroll-behavior: contain; }
 .chat-lock-banner .lock-banner-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .lock-banner-btn.request { background: rgba(127,127,140,0.14); color: var(--text); }
 .lock-banner-btn.request:disabled { opacity: 0.45; }
+.user-lock-play {
+  margin: 7px 12px 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(255, 226, 156, 0.96), rgba(244, 186, 115, 0.92));
+  color: #5e3d1d;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  box-shadow: 0 3px 10px rgba(111, 76, 35, 0.12);
+}
+.user-lock-play small { margin-left: auto; font-size: 8px; font-weight: 400; opacity: 0.75; }
+.confiscate-game { text-align: center; padding: 4px 2px 2px; }
+.confiscate-avatar { width: 92px; height: 92px; margin: 0 auto 8px; border-radius: 50%; overflow: hidden; }
+.confiscate-game h3 { margin: 0 0 5px; font-size: 15px; }
+.confiscate-hint { margin: 0 0 8px; color: var(--text-2); font-size: 9.5px; }
+.confiscate-timer { margin: 5px 0 10px; color: var(--text-2); font-size: 10px; }
+.confiscate-timer strong { font-size: 24px; color: var(--accent); }
+.confiscate-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.confiscate-grid button {
+  min-height: 66px;
+  border-radius: 12px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--text-2);
+}
+.confiscate-grid button strong { font-size: 10px; }
+.confiscate-grid button small { font-size: 7.5px; color: var(--text-3); }
+.confiscate-grid button.found { background: rgba(255, 218, 137, 0.45); border-color: rgba(200, 150, 60, 0.35); color: #66451b; }
+.confiscate-grid button.empty { opacity: 0.55; }
+.confiscate-grid button:disabled { pointer-events: none; }
+.confiscate-total { margin: 11px 0 0; font-size: 10px; color: var(--text-2); }
+.confiscate-total strong { color: var(--accent); }
+.confiscate-result { margin-top: 9px; padding: 9px; border-radius: 10px; background: rgba(127, 127, 140, 0.08); display: flex; flex-direction: column; gap: 3px; font-size: 10px; }
 .user-lock-note {
   align-self: center;
   max-width: 88%;
