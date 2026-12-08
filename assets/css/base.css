@@ -1393,11 +1393,18 @@ html[data-icon-style="uniform"] .app-wheel-icon {
 html[data-icon-style="uniform"] .app-wheel-item.selected .app-wheel-icon {
   box-shadow: 0 0 0 2px #111 !important;
 }
+html[data-icon-style="uniform"] .app-wheel-item,
+html[data-icon-style="uniform"] .app-wheel-icon,
+html[data-icon-style="uniform"] .app-wheel-icon .app-icon,
+html[data-icon-style="uniform"] .app-wheel-icon .app-icon-symbol,
+html[data-icon-style="uniform"] .app-wheel-icon .app-icon-symbol svg,
+html[data-icon-style="uniform"] .app-wheel-icon .app-icon-symbol use {
+  color: #111 !important;
+}
 html[data-icon-style="uniform"] .app-wheel-icon .app-icon {
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
-  color: #111 !important;
 }
 html[data-icon-style="uniform"] .app-wheel-name {
   color: #111 !important;
