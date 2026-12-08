@@ -123,8 +123,8 @@
     const set = new Set(Array.isArray(kinds) ? kinds : [kinds]);
     return (cards || []).map(normalizeCard).filter(card => {
       if (!set.has(card.kind) || !inLibrary(card, ownerId) || isSystemCard(card) || isCardDisabled(card) || !hasContent(card)) return false;
-      // 公用库不再提供表情包 / emoji；角色只能使用自己的专属表情包与 emoji。
-      if (card.scope === 'public' && (card.kind === 'sticker' || card.kind === 'emoji')) return false;
+      // 公用库支持表情包；emoji 仍只使用角色专属库。
+      if (card.scope === 'public' && card.kind === 'emoji') return false;
       return true;
     });
   }
@@ -133,7 +133,7 @@
     return (cards || []).map(normalizeCard)
       .filter(card => {
         if (card.kind !== kind || !inLibrary(card, ownerId) || isSystemCard(card) || isCardDisabled(card) || !hasContent(card)) return false;
-        if (card.scope === 'public' && (kind === 'sticker' || kind === 'emoji')) return false;
+        if (card.scope === 'public' && kind === 'emoji') return false;
         return true;
       });
   }
