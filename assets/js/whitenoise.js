@@ -1,39 +1,31 @@
 (function () {
   const TP = window.TP;
-  const { esc } = TP.util;
+  const { esc, escAttr } = TP.util;
 
-  // Audio is streamed from A Soft Murmur's public preview files. One <audio>
-  // element is reused, so the browser buffers only the current track.
-  const BASE = 'https://st1.asoftmurmur.com/assets/p/content';
-  const TYPES = [
-    { key: 'rain', name: '雨声', desc: '连续的雨幕，适合专注', file: 'rain/glue-rain.mp4' },
-    { key: 'waves', name: '海浪', desc: '缓慢起伏，适合放松', file: 'waves/glue-waves.mp4' },
-    { key: 'wind', name: '风声', desc: '空旷的风，适合阅读', file: 'wind/glue-wind.mp4' },
-    { key: 'fire', name: '篝火', desc: '细碎的火焰声，适合睡前', file: 'fire/glue-fire.mp4' },
-    { key: 'whitenoise', name: '白噪音', desc: '均匀明亮，屏蔽环境音', file: 'whitenoise/glue-whitenoise.mp4' },
-    { key: 'brownnoise', name: '棕噪音', desc: '低沉厚实，适合入睡', file: 'brownnoise/glue-brownnoise.mp4' },
-    { key: 'birds', name: '鸟鸣', desc: '清晨林间的鸟声', file: 'birds/glue-birds.mp4' },
-    { key: 'stream', name: '溪流', desc: '流动的水声', file: 'stream/glue-stream.mp4' }
-  ];
   const TIMERS = [15, 30, 60, 90];
 
   const state = {
     audio: null,
+    objectUrl: '',
     playing: false,
-    type: 'rain',
+    trackId: '',
+    trackName: '',
     timerMinutes: 0,
     timerId: null,
     endsAt: 0,
-    loading: false,
-    mode: 'remote',
-    ctx: null,
-    sourceNode: null,
-    gainNode: null
+    tracks: [],
+    loading: false
   };
 
   function emit() {
     window.dispatchEvent(new CustomEvent('tp:whitenoise-state', {
-      detail: { playing: state.playing, type: state.type, timerMinutes: state.timerMinutes, endsAt: state.endsAt }
+      detail: {
+        playing: state.playing,
+        trackId: state.trackId,
+        trackName: state.trackName,
+        timerMinutes: state.timerMinutes,
+        endsAt: state.endsAt
+      }
     }));
   }
 
@@ -50,97 +42,58 @@
     state.timerId = setTimeout(() => stop(), state.timerMinutes * 60 * 1000);
   }
 
+  function releaseObjectUrl() {
+    if (state.objectUrl) {
+      try { URL.revokeObjectURL(state.objectUrl); } catch (_) {}
+      state.objectUrl = '';
+    }
+  }
+
   function ensureAudio() {
     if (state.audio) return state.audio;
     const audio = new Audio();
     audio.loop = true;
-    audio.preload = 'auto';
-    audio.referrerPolicy = 'no-referrer';
+    audio.preload = 'metadata';
     audio.setAttribute('playsinline', '');
-    audio.addEventListener('ended', () => {
-      // loop should handle this; restart if a browser ends the stream.
-      if (state.playing) audio.play().catch(() => {});
-    });
+    audio.hidden = true;
+    // Keeping the element in the DOM is more reliable on iOS Safari.
+    document.body.appendChild(audio);
     audio.addEventListener('error', () => {
-      if (!state.loading) TP.ui.toast('白噪音加载失败，请检查网络', { type: 'error' });
+      if (!state.audio?.src) return;
+      if (!state.loading) TP.ui.toast('白噪音音频读取失败', { type: 'error' });
       stop();
     });
     state.audio = audio;
     return audio;
   }
 
-  function sourceFor(type) {
-    const item = TYPES.find(t => t.key === type) || TYPES[0];
-    return `${BASE}/${item.file}`;
+  async function loadTracks() {
+    state.tracks = (await TP.db.all('whitenoise').catch(() => []))
+      .sort((a, b) => b.createdAt - a.createdAt);
+    return state.tracks;
   }
 
-  function startLocal(type) {
-    stop();
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return false;
-    try {
-      const ctx = new Ctx();
-      const length = Math.floor(ctx.sampleRate * 2);
-      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      let brown = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-      for (let i = 0; i < length; i++) {
-        const white = Math.random() * 2 - 1;
-        let sample = white;
-        if (type === 'pink' || type === 'brownnoise' || type === 'rain' || type === 'stream') {
-          b0 = 0.99886 * b0 + white * 0.0555179;
-          b1 = 0.99332 * b1 + white * 0.0750759;
-          b2 = 0.96900 * b2 + white * 0.1538520;
-          b3 = 0.86650 * b3 + white * 0.3104856;
-          b4 = 0.55000 * b4 + white * 0.5329522;
-          b5 = -0.7616 * b5 - white * 0.0168980;
-          sample = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
-          b6 = white * 0.115926;
-        } else if (type === 'brownnoise') {
-          brown = (brown + white * 0.02) * 0.998;
-          sample = brown * 3.2;
-        }
-        data[i] = Math.max(-1, Math.min(1, sample * 0.6));
-      }
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
-      const gain = ctx.createGain();
-      gain.gain.value = 0.22;
-      source.connect(gain).connect(ctx.destination);
-      source.start();
-      state.ctx = ctx;
-      state.sourceNode = source;
-      state.gainNode = gain;
-      state.mode = 'local';
-      state.playing = true;
-      armTimer();
-      emit();
-      TP.ui.toast('在线音源不可用，已切换为本地白噪音', { type: 'default', duration: 2600 });
-      return true;
-    } catch (_) {
-      stop();
+  async function start(trackId = state.trackId) {
+    const tracks = state.tracks.length ? state.tracks : await loadTracks();
+    const track = tracks.find(t => t.id === trackId) || tracks[0];
+    if (!track || !track.blob) {
+      TP.ui.toast('请先导入一个 MP3 白噪音文件', { type: 'error' });
       return false;
     }
-  }
-
-  async function start(type = state.type) {
-    state.type = TYPES.some(t => t.key === type) ? type : TYPES[0].key;
-    if (state.playing && state.audio && state.audio.src) {
-      // same type already playing
-      if (state.audio.src === sourceFor(state.type)) return true;
-    }
+    if (state.playing && state.trackId === track.id) return true;
     stop();
     // White noise and music must never play together.
     const music = TP.music?.player?.audio;
     if (music && !music.paused) music.pause();
     const audio = ensureAudio();
     state.loading = true;
-    state.mode = 'remote';
-    audio.src = sourceFor(state.type);
+    state.objectUrl = URL.createObjectURL(track.blob);
+    audio.src = state.objectUrl;
     try { audio.load(); } catch (_) {}
     try {
       await audio.play();
+      state.trackId = track.id;
+      state.trackName = track.name || '白噪音';
       state.playing = true;
       state.loading = false;
       armTimer();
@@ -148,9 +101,10 @@
       return true;
     } catch (err) {
       state.loading = false;
-      state.lastError = `${err?.name || 'Error'}: ${err?.message || ''}`;
-      console.warn('White noise playback failed:', state.lastError, audio.error);
-      return startLocal(state.type);
+      console.warn('White noise playback failed:', err);
+      releaseObjectUrl();
+      TP.ui.toast('白噪音播放失败，请换一个 MP3 文件', { type: 'error' });
+      return false;
     }
   }
 
@@ -161,16 +115,7 @@
       state.audio.removeAttribute('src');
       try { state.audio.load(); } catch (_) {}
     }
-    if (state.sourceNode) {
-      try { state.sourceNode.stop(); } catch (_) {}
-      try { state.sourceNode.disconnect(); } catch (_) {}
-    }
-    if (state.ctx) {
-      try { state.ctx.close(); } catch (_) {}
-    }
-    state.sourceNode = null;
-    state.ctx = null;
-    state.gainNode = null;
+    releaseObjectUrl();
     state.playing = false;
     state.loading = false;
     emit();
@@ -178,17 +123,18 @@
 
   function toggle() {
     if (state.playing) { stop(); return false; }
-    start(state.type);
+    start();
     return true;
   }
 
-  function setType(type) {
-    const next = TYPES.some(t => t.key === type) ? type : TYPES[0].key;
-    if (state.playing && next !== state.type) {
-      state.type = next;
-      start(next);
-    } else {
-      state.type = next;
+  function setTrack(trackId) {
+    if (state.playing) start(trackId);
+    else {
+      const track = state.tracks.find(t => t.id === trackId);
+      if (track) {
+        state.trackId = track.id;
+        state.trackName = track.name || '白噪音';
+      }
       emit();
     }
   }
@@ -202,48 +148,97 @@
   function getState() {
     return {
       playing: state.playing,
-      type: state.type,
-      mode: state.mode,
+      trackId: state.trackId,
+      trackName: state.trackName,
       timerMinutes: state.timerMinutes,
       endsAt: state.endsAt,
-      lastError: state.lastError || '',
       remaining: state.endsAt ? Math.max(0, state.endsAt - Date.now()) : 0
     };
   }
 
+  async function importFiles() {
+    const files = await TP.files.pickFiles({ accept: 'audio/mpeg,.mp3,audio/mp3', multiple: true });
+    if (!files.length) return 0;
+    const rows = [];
+    for (const file of files) {
+      const name = String(file.name || '');
+      if (!/\.mp3$/i.test(name) && !/mpeg|mp3/i.test(file.type || '')) continue;
+      if (file.size > 30 * 1024 * 1024) {
+        TP.ui.toast(`${name} 超过 30MB，已跳过`, { type: 'error', duration: 2600 });
+        continue;
+      }
+      rows.push({
+        id: TP.util.uid('noise'),
+        name: name.replace(/\.mp3$/i, '').slice(0, 60) || '白噪音',
+        blob: file,
+        size: file.size,
+        createdAt: Date.now() + rows.length
+      });
+    }
+    if (rows.length) {
+      await TP.db.bulkPut('whitenoise', rows);
+      state.tracks = [];
+      TP.ui.toast(`已导入 ${rows.length} 个白噪音`, { type: 'success' });
+    } else if (files.length) {
+      TP.ui.toast('没有可导入的 MP3 文件', { type: 'error' });
+    }
+    return rows.length;
+  }
+
+  async function removeTrack(trackId) {
+    if (state.trackId === trackId) stop();
+    await TP.db.remove('whitenoise', trackId);
+    state.tracks = state.tracks.filter(t => t.id !== trackId);
+    if (state.trackId === trackId) {
+      state.trackId = '';
+      state.trackName = '';
+    }
+    emit();
+  }
+
   TP.whitenoise = {
-    TYPES, TIMERS, getState,
+    TIMERS, getState, loadTracks, importFiles, removeTrack,
     isPlaying: () => state.playing,
-    start, stop, toggle, setType, setTimer
+    start, stop, toggle, setTrack, setTimer
   };
 
   TP.screens.whitenoise = {
     async render() {
       const saved = await TP.db.getMeta('whitenoise', null).catch(() => null);
-      const type = TYPES.some(t => t.key === saved?.type) ? saved.type : state.type;
+      const tracks = await loadTracks();
+      if (saved?.trackId && tracks.some(t => t.id === saved.trackId)) {
+        state.trackId = saved.trackId;
+        state.trackName = tracks.find(t => t.id === saved.trackId).name || '白噪音';
+      } else if (!state.trackId && tracks.length) {
+        state.trackId = tracks[0].id;
+        state.trackName = tracks[0].name || '白噪音';
+      }
       const timer = Number(saved?.timerMinutes) || 0;
-      state.type = type;
       state.timerMinutes = timer;
       const playing = state.playing;
       const timerLabel = timer ? `${timer} 分钟后关闭` : '未定时';
+      const current = tracks.find(t => t.id === state.trackId);
       const html = `<div class="app-view whitenoise-view">
         ${TP.ui.navbar('白噪音', { back: true })}
         <div class="screen-scroll">
           <section class="whitenoise-hero">
-            <span class="eyebrow">A SOFT MURMUR</span>
+            <span class="eyebrow">YOUR OWN SOUNDS</span>
             <h2>把世界调成静音</h2>
-            <p>环境音来自 A Soft Murmur。白噪音不会和音乐同时播放；离开此页后可在音乐悬浮栏继续开关。</p>
-            <button class="btn btn-primary btn-block" id="noiseToggle">${TP.icon(playing ? 'pause' : 'play', 17)} ${playing ? '暂停白噪音' : '开始白噪音'}</button>
-            <p class="form-hint" id="noiseStatus">${playing ? '正在播放 · ' + timerLabel : '未播放'}</p>
+            <p>从手机文件导入 MP3 白噪音，文件只保存在本机。白噪音不会和音乐同时播放，离开此页后可在音乐悬浮栏继续开关。</p>
+            <button class="btn btn-primary btn-block" id="noiseToggle" ${tracks.length ? '' : 'disabled'}>${TP.icon(playing ? 'pause' : 'play', 17)} ${playing ? '暂停白噪音' : '开始白噪音'}</button>
+            <p class="form-hint" id="noiseStatus">${playing ? '正在播放 · ' + timerLabel : (tracks.length ? '已选择：' + esc(current?.name || '') : '还没有导入白噪音')}</p>
           </section>
           <section class="setting-group">
-            <h2 class="group-title">声音类型</h2>
-            <div class="theme-mode-grid">
-              ${TYPES.map(t => `<button class="theme-mode-card ${type === t.key ? 'selected' : ''}" data-noise-type="${t.key}">
-                <span class="material-copy"><strong>${esc(t.name)}</strong><small>${esc(t.desc)}</small></span>
-                <span class="choice-check">${TP.icon('check', 12)}</span>
-              </button>`).join('')}
-            </div>
+            <h2 class="group-title">导入本地白噪音</h2>
+            <button class="btn btn-secondary btn-block" id="noiseImport">${TP.icon('upload', 17)} 从手机文件导入 MP3</button>
+            <p class="group-note">支持一次选择多个 MP3，单个文件不超过 30MB；只保存音频文件，不会解码进内存。</p>
+          </section>
+          <section class="setting-group">
+            <h2 class="group-title">我的白噪音</h2>
+            ${tracks.length ? `<div class="theme-mode-grid">${tracks.map(t => `<div class="theme-mode-card ${state.trackId === t.id ? 'selected' : ''}" data-noise-track="${escAttr(t.id)}">
+              <span class="material-copy"><strong>${esc(t.name)}</strong><small>${(t.size / 1024 / 1024).toFixed(1)} MB</small></span>
+              <button class="text-action danger-text" data-noise-delete="${escAttr(t.id)}" aria-label="删除">${TP.icon('trash', 13)}</button>
+            </div>`).join('')}</div>` : `<div class="sticker-loading">还没有白噪音，先导入一个 MP3。</div>`}
           </section>
           <section class="setting-group">
             <h2 class="group-title">定时关闭</h2>
@@ -258,7 +253,6 @@
               </button>
             </div>
           </section>
-          <p class="form-hint">${TP.icon('shield', 14)} 音频由 asoftmurmur.com 提供，只在播放时联网；不下载、不缓存整首音频。</p>
           <div class="settings-bottom-space"></div>
         </div>
       </div>`;
@@ -267,7 +261,10 @@
 
     mount(root, params, ctx) {
       const save = async () => {
-        await TP.db.setMeta('whitenoise', { type: state.type, timerMinutes: state.timerMinutes }).catch(() => {});
+        await TP.db.setMeta('whitenoise', {
+          trackId: state.trackId,
+          timerMinutes: state.timerMinutes
+        }).catch(() => {});
       };
       const timerText = () => {
         if (!state.timerMinutes) return '未设定时';
@@ -277,20 +274,37 @@
       };
       const refresh = () => {
         const btn = root.querySelector('#noiseToggle');
-        if (btn) btn.innerHTML = `${TP.icon(state.playing ? 'pause' : 'play', 17)} ${state.playing ? '暂停白噪音' : '开始白噪音'}`;
+        if (btn) {
+          btn.disabled = !state.tracks.length;
+          btn.innerHTML = `${TP.icon(state.playing ? 'pause' : 'play', 17)} ${state.playing ? '暂停白噪音' : '开始白噪音'}`;
+        }
         const status = root.querySelector('#noiseStatus');
-        if (status) status.textContent = state.playing ? `正在播放 · ${timerText()}` : '未播放';
+        if (status) status.textContent = state.playing ? `正在播放 · ${timerText()}` : (state.tracks.length ? `已选择：${state.trackName || ''}` : '还没有导入白噪音');
       };
       root.querySelector('#noiseToggle').addEventListener('click', () => {
-        if (state.playing) stop(); else start(state.type);
+        if (state.playing) stop(); else start();
         refresh();
       });
-      root.querySelectorAll('[data-noise-type]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          setType(btn.dataset.noiseType);
-          root.querySelectorAll('[data-noise-type]').forEach(b => b.classList.toggle('selected', b === btn));
+      root.querySelector('#noiseImport').addEventListener('click', async () => {
+        await importFiles();
+        await loadTracks();
+        TP.router.refresh();
+      });
+      root.querySelectorAll('[data-noise-track]').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          if (e.target.closest('[data-noise-delete]')) return;
+          setTrack(btn.dataset.noiseTrack);
+          root.querySelectorAll('[data-noise-track]').forEach(b => b.classList.toggle('selected', b === btn));
           save();
           refresh();
+        });
+      });
+      root.querySelectorAll('[data-noise-delete]').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await removeTrack(btn.dataset.noiseDelete);
+          await loadTracks();
+          TP.router.refresh();
         });
       });
       root.querySelectorAll('[data-noise-timer]').forEach(btn => {
@@ -307,4 +321,3 @@
     }
   };
 })();
-

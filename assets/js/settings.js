@@ -123,7 +123,7 @@
 
   // 清空数据但保留公用系统 emoji 字卡；分组、角色与其余字卡全部清除。
   async function clearAllDataKeepSystemEmoji({ resetSettings = false } = {}) {
-    const stores = ['contacts', 'messages', 'photos', 'music', 'moments', 'letters', 'weibo', 'worldbook', 'stickers', 'divinations', 'locks', 'netizens', 'groups'];
+    const stores = ['contacts', 'messages', 'photos', 'music', 'whitenoise', 'moments', 'letters', 'weibo', 'worldbook', 'stickers', 'divinations', 'locks', 'netizens', 'groups'];
     for (const store of stores) await TP.db.clear(store);
     const cards = await TP.db.all('cards');
     for (const card of cards) {
@@ -1132,7 +1132,7 @@
   /* ---------------- Storage ---------------- */
   TP.screens.storage = {
     async render() {
-      const storeNames = ['contacts', 'messages', 'photos', 'music', 'moments', 'letters', 'cards', 'cardGroups', 'weibo', 'worldbook', 'stickers', 'divinations', 'netizens', 'groups'];
+      const storeNames = ['contacts', 'messages', 'photos', 'music', 'whitenoise', 'moments', 'letters', 'cards', 'cardGroups', 'weibo', 'worldbook', 'stickers', 'divinations', 'netizens', 'groups'];
       const counts = {};
       const sizes = {};
       await Promise.all(storeNames.map(async name => {
@@ -1153,7 +1153,7 @@
       const usage = estimate.usage || Object.values(sizes).reduce((a, b) => a + b, 0);
       const quota = estimate.quota || 0;
       const percent = quota ? Math.min(100, (usage / quota) * 100) : 0;
-      const labels = { contacts: '角色', messages: '消息', photos: '相册', music: '音乐', moments: '朋友圈', letters: '信件', cards: '字卡', cardGroups: '字卡分组', groups: '群聊', weibo: '论坛动态', worldbook: '世界书', stickers: '贴纸', divinations: '占卜记录', netizens: '论坛网友' };
+      const labels = { contacts: '角色', messages: '消息', photos: '相册', music: '音乐', whitenoise: '白噪音', moments: '朋友圈', letters: '信件', cards: '字卡', cardGroups: '字卡分组', groups: '群聊', weibo: '论坛动态', worldbook: '世界书', stickers: '贴纸', divinations: '占卜记录', netizens: '论坛网友' };
       const html = `<div class="app-view storage-view">
         ${navbar('存储', { back: true, right: `<button class="nav-text-btn" id="refreshStorage">${TP.icon('refresh', 16)} 刷新</button>` })}
         <div class="screen-scroll">

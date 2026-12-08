@@ -1,12 +1,13 @@
 (function () {
   const DB_NAME = 'tart_phone';
-  const DB_VERSION = 5;
+  const DB_VERSION = 6;
   const STORES = {
     meta: { keyPath: 'key' },
     contacts: { keyPath: 'id' },
     messages: { keyPath: 'id', indexes: [['contactId', 'contactId'], ['createdAt', 'createdAt'], ['contactIdCreatedAt', ['contactId', 'createdAt']]] },
     photos: { keyPath: 'id' },
     music: { keyPath: 'id' },
+    whitenoise: { keyPath: 'id' },
     moments: { keyPath: 'id' },
     letters: { keyPath: 'id' },
     cards: { keyPath: 'id' },

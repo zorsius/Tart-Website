@@ -67,7 +67,7 @@
     store: { name: 'App Store', route: 'store', icon: 'grid', c1: '#49a6ff', c2: '#1463d6', category: '系统', desc: '发现 Tart 世界里的每一件小工具。' },
     mail: { name: 'Tart信箱', route: 'mail', icon: 'mail-open', c1: '#f3b96d', c2: '#c87539', category: '社交', desc: '写一封慢一点的信，等一封有温度的回信。' },
     music: { name: 'Tart音乐', route: 'music', icon: 'music-note', c1: '#f08a9e', c2: '#c94763', category: '生活', desc: '把本地音乐装进口袋，也把片刻安静留给自己。' },
-    whitenoise: { name: '白噪音', route: 'whitenoise', icon: 'headphones', c1: '#9fc6d8', c2: '#4d7c96', category: '生活', desc: '白噪音、粉红噪音、棕噪音与雨声，可定时关闭并显示在音乐悬浮栏。' },
+    whitenoise: { name: '白噪音', route: 'whitenoise', icon: 'headphones', c1: '#9fc6d8', c2: '#4d7c96', category: '生活', desc: '导入本地 MP3 白噪音，可定时关闭并显示在音乐悬浮栏。' },
     photos: { name: '相册', route: 'photos', icon: 'photos', c1: '#72c8bd', c2: '#3c7d9a', category: '生活', desc: '收藏画面，也收藏画面里的那天。' },
     divination: { name: '心灵求索', route: 'divination', icon: 'moon-stars', c1: '#a38bf0', c2: '#6354a9', category: '灵感', desc: '塔罗与雷诺曼，给心里那个没有说出口的问题一点回声。' },
     calendar: { name: '日历', route: 'calendar', icon: 'calendar', c1: '#f0b8c8', c2: '#b56d8a', category: '生活', desc: '选择在一起的日子，倒数日会自动计算每天的天数。' },
