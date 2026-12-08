@@ -146,6 +146,12 @@
         const track = player.queue[player.index];
         const audio = player.audio;
         const noisePlaying = !!TP.whitenoise?.isPlaying?.();
+        // Avoid a DB read every 3 seconds when there is nothing to show.
+        if (!track && !noisePlaying) {
+          el.hidden = true;
+          el.dataset.signature = '';
+          return;
+        }
         let party = null;
         try { party = await TP.db.getMeta('listenParty', null); } catch (_) {}
         const together = !!(party && Array.isArray(party.contactIds) && party.contactIds.length);

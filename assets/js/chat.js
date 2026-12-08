@@ -320,6 +320,7 @@
   }
 
   async function replySequence(contact, userMessage) {
+    if (await isChatLocked(contact.id)) return;
     const b = contact.behavior || {};
     // 已读不回：触发后不产生任何角色回复，只发送系统通知。
     if (b.readNoReply && Math.random() * 100 < clamp(b.readNoReplyChance ?? 2, 1, 5)) {
@@ -498,7 +499,8 @@
 
   async function send(contact, payload, { respond = true } = {}) {
     const locked = await isChatLocked(contact.id);
-    if (locked) return { blocked: true, lock: locked };
+    // User locks allow the user to keep sending; the role simply cannot reply.
+    if (locked && locked.lockedBy !== 'user') return { blocked: true, lock: locked };
     const message = await createMessage(contact.id, {
       sender: 'user',
       type: payload.type || 'text',
@@ -509,7 +511,7 @@
       stickerEmoji: payload.stickerEmoji,
       meta: payload.meta || {}
     });
-    if (respond) {
+    if (respond && !(locked && locked.lockedBy === 'user')) {
       const fresh = await TP.db.get('contacts', contact.id);
       if (fresh) {
         emitReplying(contact.id, true);
@@ -713,6 +715,78 @@
     emitLockChange();
     TP.ui.toast('继续保留聊天锁', { type: 'default' });
     return false;
+  }
+
+  function localDayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  async function openConfiscateGame(contact) {
+    const today = localDayKey();
+    const records = await TP.db.getMeta('confiscateGame', {}).catch(() => ({}));
+    if (records && records[contact.id] === today) {
+      TP.ui.toast('今天已经玩过了，明天 0 点自动刷新', { type: 'default', duration: 2600 });
+      return;
+    }
+    // Reserve today's attempt immediately so reopening cannot duplicate rewards.
+    records[contact.id] = today;
+    await TP.db.setMeta('confiscateGame', records).catch(() => {});
+    const spots = [
+      ['wallet', '钱包'], ['pocket', '口袋'], ['sofa', '沙发'],
+      ['wardrobe', '衣柜'], ['bedside', '床头'], ['table', '茶几']
+    ];
+    const totalMoney = randomInt(0, 20000);
+    let remaining = totalMoney;
+    let seized = 0;
+    let seconds = 60;
+    let ended = false;
+    const handle = TP.ui.modal(`<div class="confiscate-game">
+      <div class="confiscate-avatar">${TP.ui.avatar(contact, 92)}</div>
+      <h3>收缴 ${esc(displayName(contact))} 的私房钱</h3>
+      <p class="confiscate-hint">60 秒内点开六个藏钱的地方，能搜到多少看运气。</p>
+      <div class="confiscate-timer"><strong id="confiscateTimer">60</strong><span>秒</span></div>
+      <div class="confiscate-grid">${spots.map(([key, label]) => `<button data-confiscate="${key}"><span>${TP.icon('search', 19)}</span><strong>${label}</strong><small>点击搜刮</small></button>`).join('')}</div>
+      <p class="confiscate-total">已收缴 <strong id="confiscateTotal">¥0</strong></p>
+      <div class="confiscate-result" id="confiscateResult" hidden></div>
+    </div>`, { type: 'center', className: 'confiscate-card', dismissible: false });
+    const timerEl = handle.card.querySelector('#confiscateTimer');
+    const totalEl = handle.card.querySelector('#confiscateTotal');
+    const resultEl = handle.card.querySelector('#confiscateResult');
+    const buttons = Array.from(handle.card.querySelectorAll('[data-confiscate]'));
+    const finish = async () => {
+      if (ended) return;
+      ended = true;
+      clearInterval(timer);
+      buttons.forEach(btn => { btn.disabled = true; });
+      resultEl.hidden = false;
+      resultEl.innerHTML = `<strong>时间到</strong><span>这次一共收缴 ¥${seized.toLocaleString()}</span>`;
+      timerEl.textContent = '0';
+      await createMessage(contact.id, {
+        sender: 'system', type: 'event',
+        text: `【出气玩法】你收缴了${displayName(contact)}的私房钱 ¥${seized.toLocaleString()}。`,
+        meta: { confiscateGame: true, amount: seized }
+      }).catch(() => {});
+      setTimeout(() => { try { handle.close(); } catch (_) {} }, 1600);
+    };
+    buttons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (ended || btn.disabled) return;
+        btn.disabled = true;
+        const amount = remaining > 0 ? randomInt(0, remaining) : 0;
+        remaining -= amount;
+        seized += amount;
+        btn.querySelector('small').textContent = `+ ¥${amount.toLocaleString()}`;
+        btn.classList.add(amount > 0 ? 'found' : 'empty');
+        totalEl.textContent = `¥${seized.toLocaleString()}`;
+      });
+    });
+    const timer = setInterval(() => {
+      if (!handle.card.isConnected) { clearInterval(timer); return; }
+      seconds--;
+      timerEl.textContent = String(Math.max(0, seconds));
+      if (seconds <= 0) finish();
+    }, 1000);
   }
 
   async function sendUserLockNote(contactId) {
@@ -1515,7 +1589,8 @@
           lock = { ...relevant, requesterName: requester ? requester.name : '对方' };
         }
       }
-      const locked = lock && lock.status === 'active';
+      const userLocked = !!(lock && lock.lockedBy === 'user' && lock.status === 'active');
+      const locked = !!(lock && lock.status === 'active' && !userLocked);
       let contactBg = contact.chatBg;
       if (document.documentElement.classList.contains('ios-safe') && contactBg &&
           contactBg.startsWith('data:image') && contactBg.length > 1500000) {
@@ -1565,6 +1640,7 @@
           </div>
         </header>
         ${lock ? lockBannerHTML(lock) : ''}
+        ${userLocked ? `<button class="user-lock-play" id="userLockPlay">${TP.icon('sparkles', 16)} 出气玩法 <small>收缴 TA 的私房钱</small></button>` : ''}
         <div class="chat-scroll" id="chatScroll">
           <div class="chat-messages" id="chatMessages">${body}</div>
           <div class="chat-scroll-anchor"></div>
@@ -1630,6 +1706,7 @@
           TP.router.back();
         });
       }
+      root.querySelector('#userLockPlay')?.addEventListener('click', () => openConfiscateGame(contact));
       const chatMountedAt = Date.now();
       function startUserCall(video) {
         if (state.activeCall) return;
@@ -1754,7 +1831,7 @@
         });
       }
       const lockNow = await isChatLocked(contact.id);
-      let locked = !!lockNow;
+      let locked = !!lockNow && lockNow.lockedBy !== 'user';
       if (locked) {
         root.querySelector('.chat-view').classList.add('chat-locked');
         input.disabled = true;
@@ -2044,7 +2121,8 @@
         maybeShowUserLockPrompt();
         getLocks().then(async () => {
           const current = await isChatLocked(contact.id);
-          if (!!current !== locked) TP.router.refresh();
+          const roleLocked = !!(current && current.lockedBy !== 'user');
+          if (roleLocked !== locked) TP.router.refresh();
         }).catch(() => {});
       }
       const onDocumentVisible = () => {
