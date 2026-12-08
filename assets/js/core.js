@@ -906,6 +906,11 @@
   // those properties before injecting user CSS on iOS.
   function sanitizeBubbleCss(css) {
     let source = String(css || '');
+    // Strip the trailing junk that pasted templates often carry (";}" tails,
+    // stray "}" or duplicated blocks) and hide comments from the property
+    // injector below.
+    source = source.replace(/\/\*[\s\S]*?\*\//g, '');
+    source = source.replace(/\}\s*;\s*/g, '}');
     if (!IS_IOS_SAFARI) return source;
     source = source.replace(/(?:-webkit-)?backdrop-filter\s*:[^;{}]*(?:;|(?=\}))?/gi, '');
     source = source.replace(/(?:-webkit-)?filter\s*:\s*blur\([^;{}]*\)[^;{}]*(?:;|(?=\}))?/gi, '');
