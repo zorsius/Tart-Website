@@ -18,7 +18,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <script>
     (function () {
-      var BUILD = '20261208k';
+      var BUILD = '20261208m';
       window.__TART_BUILD__ = BUILD;
       // Mark iOS before styles load so chat blur is disabled even with cached JS.
       if (/iP(hone|ad|od)/i.test(navigator.userAgent || '') ||
@@ -40,8 +40,17 @@
         if (stored !== BUILD) {
           localStorage.setItem('tart_build', BUILD);
           var url = location.pathname + '?b=' + BUILD;
-          if (/[?&]diag=1(?:&|$)/.test(location.search)) url += '&diag=1';
-          if (location.hash) url += location.hash;
+          // Keep the diagnostics switch across the automatic build refresh so
+          // ?diag=1 / #diag never silently drops.
+          var diagOn = /[?&]diag=1(?:&|$)/.test(location.search);
+          var diagHash = location.hash === '#diag';
+          if (!diagOn && !diagHash) {
+            try { diagOn = localStorage.getItem('tart_diag_on') === '1'; } catch (e) {}
+          } else {
+            try { localStorage.setItem('tart_diag_on', '1'); } catch (e) {}
+          }
+          if (diagOn) url += '&diag=1';
+          if (diagHash) url += '#diag';
           if (!sessionStorage.getItem('tart_reloaded_' + BUILD)) {
             sessionStorage.setItem('tart_reloaded_' + BUILD, '1');
             location.replace(url);
@@ -51,7 +60,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=20261208k">
+  <link rel="stylesheet" href="assets/css/app.css?v=20261208m">
 </head>
 <body>
   <div class="site-shell" id="siteShell">
@@ -87,30 +96,30 @@
 
   <noscript><p style="color:white;text-align:center;padding:2rem">请开启 JavaScript 以使用 Tart。</p></noscript>
 
-  <script src="assets/js/icons.js?v=20261208k"></script>
-  <script src="assets/js/art.js?v=20261208k"></script>
-  <script src="assets/js/db.js?v=20261208k"></script>
-  <script src="assets/js/core.js?v=20261208k"></script>
-  <script src="assets/js/diagnostics.js?v=20261208k"></script>
-  <script src="assets/js/cardlib.js?v=20261208k"></script>
-  <script src="assets/js/seed.js?v=20261208k"></script>
-  <script src="assets/js/lock.js?v=20261208k"></script>
-  <script src="assets/js/announcement.js?v=20261208k"></script>
-  <script src="assets/js/anniversary.js?v=20261208k"></script>
-  <script src="assets/js/notify.js?v=20261208k"></script>
-  <script src="assets/js/settings.js?v=20261208k"></script>
-  <script src="assets/js/backup.js?v=20261208k"></script>
-  <script src="assets/js/contacts.js?v=20261208k"></script>
-  <script src="assets/js/groups.js?v=20261208k"></script>
-  <script src="assets/js/characters.js?v=20261208k"></script>
-  <script src="assets/js/chat.js?v=20261208k"></script>
-  <script src="assets/js/social.js?v=20261208k"></script>
-  <script src="assets/js/media.js?v=20261208k"></script>
-  <script src="assets/js/whitenoise.js?v=20261208k"></script>
-  <script src="assets/js/tools.js?v=20261208k"></script>
-  <script src="assets/js/mail.js?v=20261208k"></script>
-  <script src="assets/js/store.js?v=20261208k"></script>
-  <script src="assets/js/home.js?v=20261208k"></script>
-  <script src="assets/js/app.js?v=20261208k"></script>
+  <script src="assets/js/icons.js?v=20261208m"></script>
+  <script src="assets/js/art.js?v=20261208m"></script>
+  <script src="assets/js/db.js?v=20261208m"></script>
+  <script src="assets/js/core.js?v=20261208m"></script>
+  <script src="assets/js/diagnostics.js?v=20261208m"></script>
+  <script src="assets/js/cardlib.js?v=20261208m"></script>
+  <script src="assets/js/seed.js?v=20261208m"></script>
+  <script src="assets/js/lock.js?v=20261208m"></script>
+  <script src="assets/js/announcement.js?v=20261208m"></script>
+  <script src="assets/js/anniversary.js?v=20261208m"></script>
+  <script src="assets/js/notify.js?v=20261208m"></script>
+  <script src="assets/js/settings.js?v=20261208m"></script>
+  <script src="assets/js/backup.js?v=20261208m"></script>
+  <script src="assets/js/contacts.js?v=20261208m"></script>
+  <script src="assets/js/groups.js?v=20261208m"></script>
+  <script src="assets/js/characters.js?v=20261208m"></script>
+  <script src="assets/js/chat.js?v=20261208m"></script>
+  <script src="assets/js/social.js?v=20261208m"></script>
+  <script src="assets/js/media.js?v=20261208m"></script>
+  <script src="assets/js/whitenoise.js?v=20261208m"></script>
+  <script src="assets/js/tools.js?v=20261208m"></script>
+  <script src="assets/js/mail.js?v=20261208m"></script>
+  <script src="assets/js/store.js?v=20261208m"></script>
+  <script src="assets/js/home.js?v=20261208m"></script>
+  <script src="assets/js/app.js?v=20261208m"></script>
 </body>
 </html>
