@@ -369,6 +369,15 @@ body.is-home-route .statusbar { display: none; }
 .whitenoise-hero p { margin: 0 auto 16px; max-width: 310px; color: var(--text-2); font-size: 11px; line-height: 1.7; }
 .whitenoise-hero .btn { max-width: 320px; margin: 0 auto; }
 .whitenoise-hero .form-hint { margin-top: 10px; }
+/* iOS WebKit can kill the page when many screens combine backdrop blur with
+   large background images. Chat/call already have stricter overrides; this
+   global fallback keeps the rest of the app from accumulating GPU surfaces. */
+html.ios-safe *,
+html.ios-safe *::before,
+html.ios-safe *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
 .settings-bottom-space { height: calc(42px + var(--safe-bottom)); }
 .muted { color: var(--text-2); }
 .danger-text { color: var(--danger) !important; }
