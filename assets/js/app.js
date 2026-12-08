@@ -322,6 +322,11 @@
     const state = await tickState();
     state.contacts = state.contacts || {};
     const now = Date.now();
+    const ios = document.documentElement.classList.contains('ios-safe');
+    // On iPhone, running proactive chat + moments + forum + mail in the same
+    // tick can create a large transient memory spike. Do at most one heavy
+    // task per tick; the others stay due and run on a later minute.
+    let heavyBudget = ios ? 1 : 4;
     let changed = false;
 
     const contacts = await TP.db.all('contacts');
@@ -339,11 +344,17 @@
         continue;
       }
       if (now < entry.due) continue;
+      if (ios && heavyBudget <= 0) {
+        state.contacts[contact.id] = { due: now + 60 * 1000, last: entry.last || 0 };
+        changed = true;
+        continue;
+      }
       try {
         await TP.chatEngine.proactive(contact.id);
       } catch (err) {
         console.warn('Background proactive tick failed:', err);
       }
+      heavyBudget--;
       state.contacts[contact.id] = { due: now + nextTickDelay(min, max), last: now };
       changed = true;
     }
@@ -380,9 +391,15 @@
         state.momentsDue = now + nextTickDelay(min, max);
         changed = true;
       } else if (now >= state.momentsDue) {
-        try { await TP.momentsTab.generateCharacterMoments(); } catch (err) { console.warn('Moments tick failed:', err); }
-        state.momentsDue = now + nextTickDelay(min, max);
-        changed = true;
+        if (ios && heavyBudget <= 0) {
+          state.momentsDue = now + 60 * 1000;
+          changed = true;
+        } else {
+          try { await TP.momentsTab.generateCharacterMoments(); } catch (err) { console.warn('Moments tick failed:', err); }
+          heavyBudget--;
+          state.momentsDue = now + nextTickDelay(min, max);
+          changed = true;
+        }
       }
     }
 
@@ -392,10 +409,16 @@
         state.forumDue = now + nextTickDelay(min, max);
         changed = true;
       } else if (now >= state.forumDue) {
-        try { await TP.forum.generate(); } catch (err) { console.warn('Forum tick failed:', err); }
-        try { await TP.forum.interact(); } catch (err) { console.warn('Forum interaction tick failed:', err); }
-        state.forumDue = now + nextTickDelay(min, max);
-        changed = true;
+        if (ios && heavyBudget <= 0) {
+          state.forumDue = now + 60 * 1000;
+          changed = true;
+        } else {
+          try { await TP.forum.generate(); } catch (err) { console.warn('Forum tick failed:', err); }
+          try { await TP.forum.interact(); } catch (err) { console.warn('Forum interaction tick failed:', err); }
+          heavyBudget--;
+          state.forumDue = now + nextTickDelay(min, max);
+          changed = true;
+        }
       }
     }
 
@@ -404,10 +427,16 @@
         state.mailDue = now + nextTickDelay(30, 60);
         changed = true;
       } else if (now >= state.mailDue) {
-        try { await TP.mail.processDueReplies(); } catch (err) { console.warn('Mail reply tick failed:', err); }
-        try { await TP.mail.maybeProactiveLetters(); } catch (err) { console.warn('Mail tick failed:', err); }
-        state.mailDue = now + nextTickDelay(30, 60);
-        changed = true;
+        if (ios && heavyBudget <= 0) {
+          state.mailDue = now + 60 * 1000;
+          changed = true;
+        } else {
+          try { await TP.mail.processDueReplies(); } catch (err) { console.warn('Mail reply tick failed:', err); }
+          try { await TP.mail.maybeProactiveLetters(); } catch (err) { console.warn('Mail tick failed:', err); }
+          heavyBudget--;
+          state.mailDue = now + nextTickDelay(30, 60);
+          changed = true;
+        }
       }
     }
 
@@ -423,10 +452,13 @@
       catch (err) { console.warn('Background tick skipped:', err); }
       finally { running = false; }
     };
-    setTimeout(check, 3500);
+    const ios = document.documentElement.classList.contains('ios-safe');
+    // Give the home screen and fonts/images time to settle after a Safari
+    // reload before starting proactive/forum/moments work.
+    setTimeout(check, ios ? 15000 : 3500);
     setInterval(check, 60 * 1000);
-    window.addEventListener('tp:visible', () => setTimeout(check, 300));
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(check, 300); });
+    window.addEventListener('tp:visible', () => setTimeout(check, ios ? 5000 : 300));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(check, ios ? 5000 : 300); });
   }
 
   function setupKeyboardViewport() {
