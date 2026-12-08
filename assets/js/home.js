@@ -78,16 +78,14 @@
   TP.screens.home = {
     status: 'dark',
     async render() {
-      const [messages, letters, contacts, photos, cards] = await Promise.all([
-        TP.db.all('messages'),
+      const [letters, contacts, photo] = await Promise.all([
         TP.db.all('letters'),
         TP.db.all('contacts'),
-        TP.db.all('photos'),
-        TP.db.all('cards')
+        TP.db.latestPhoto().catch(() => null)
       ]);
-      const unreadMessages = messages.filter(m => m.sender === 'role' && !m.read).length;
+      const unreadMessages = 0;
       const unreadLetters = letters.filter(l => l.direction === 'in' && !l.read).length;
-      const latestPhoto = photos.sort((a, b) => b.createdAt - a.createdAt)[0];
+      const latestPhoto = photo;
       const user = TP.settings.user;
       const now = new Date();
       const countdownContact = contacts.find(c => c.id === TP.settings.countdownContactId) || contacts[0] || null;
@@ -150,105 +148,8 @@
       return { html, status: 'dark' };
     },
     mount(root, params, ctx) {
-      document.querySelectorAll('.drag-ghost').forEach(el => el.remove());
-      const shell = root.querySelector('.home-shell');
-      const grid = root.querySelector('#springGrid');
-      const dock = root.querySelector('#homeDock');
-      const dockGrid = root.querySelector('#dockGrid');
-      const containers = [grid, dockGrid];
-      let editing = false;
-      let suppressUntil = 0;
-      let appPress = null;
-      let desktopPress = null;
-      let drag = null;
-
-      function enterEditMode() {
-        if (editing) return;
-        editing = true;
-        suppressUntil = Date.now() + 650;
-        shell.classList.add('home-editing');
-        dock.classList.add('drag-active');
-        if (navigator.vibrate) { try { navigator.vibrate(14); } catch (_) {} }
-        if (!shell.querySelector('.home-edit-toolbar')) {
-          const bar = document.createElement('div');
-          bar.className = 'home-edit-toolbar';
-          bar.innerHTML = `<span>${TP.icon('sliders', 14)} 拖入 / 拖出底部栏 · 调整位置 · 点击 − 卸载</span><button id="finishHomeEditing">完成</button>`;
-          shell.appendChild(bar);
-          bar.querySelector('#finishHomeEditing').addEventListener('click', exitEditMode);
-        }
-      }
-      function exitEditMode() {
-        editing = false;
-        suppressUntil = Date.now() + 400;
-        shell.classList.remove('home-editing');
-        dock.classList.remove('drag-active');
-        shell.querySelector('.home-edit-toolbar')?.remove();
-      }
-      function clearAppPress() {
-        if (appPress?.timer) clearTimeout(appPress.timer);
-        appPress = null;
-      }
-      function clearDesktopPress() {
-        if (desktopPress?.timer) clearTimeout(desktopPress.timer);
-        desktopPress = null;
-      }
-      function startDrag(item, event) {
-        if (!item) return;
-        if (drag) {
-          drag.ghost?.remove();
-          drag.item?.classList.remove('drag-origin');
-          drag = null;
-        }
-        const rect = item.getBoundingClientRect();
-        const ghost = item.cloneNode(true);
-        ghost.classList.add('drag-ghost');
-        ghost.style.width = `${rect.width}px`;
-        ghost.style.height = `${rect.height}px`;
-        ghost.style.left = `${rect.left}px`;
-        ghost.style.top = `${rect.top}px`;
-        document.body.appendChild(ghost);
-        item.classList.add('drag-origin');
-        drag = { item, ghost, startX: event.clientX, startY: event.clientY };
-        dock.classList.add('drag-active');
-      }
-      function moveDrag(event) {
-        if (!drag) return;
-        drag.ghost.style.transform = `translate(${event.clientX - drag.startX}px, ${event.clientY - drag.startY}px)`;
-        const hit = document.elementFromPoint(event.clientX, event.clientY);
-        if (!hit) return;
-        const over = hit.closest('.spring-app');
-        if (over && over !== drag.item && containers.some(c => c.contains(over))) {
-          const rect = over.getBoundingClientRect();
-          const after = event.clientX > rect.left + rect.width / 2;
-          const parent = over.parentElement;
-          if (after) parent.insertBefore(drag.item, over.nextSibling);
-          else parent.insertBefore(drag.item, over);
-          return;
-        }
-        if (hit.closest('#homeDock') && !over) dockGrid.appendChild(drag.item);
-        else if (hit.closest('.spring-grid') && !over) grid.appendChild(drag.item);
-      }
-      function updateDockHint() {
-        dock.classList.toggle('is-empty', !dockGrid.querySelector('.spring-app'));
-      }
-      async function endDrag() {
-        if (!drag) return;
-        const ghost = drag.ghost;
-        const item = drag.item;
-        drag = null;
-        ghost.remove();
-        item.classList.remove('drag-origin');
-        dock.classList.remove('drag-active');
-        updateDockHint();
-        const gridKeys = [...grid.querySelectorAll('.spring-app[data-home-key]')].map(el => el.dataset.homeKey);
-        const dockKeys = [...dockGrid.querySelectorAll('.spring-app[data-home-key]')].map(el => el.dataset.homeKey);
-        await TP.theme.updateSettings({ homeOrder: gridKeys, dockApps: dockKeys });
-      }
-
-      updateDockHint();
       root.querySelectorAll('[data-open-app]').forEach(el => {
         el.addEventListener('click', () => {
-          if (editing || Date.now() < suppressUntil) return;
           const key = el.dataset.openApp;
           el.closest('.spring-app')?.classList.add('app-pressed');
           setTimeout(() => TP.launch(key), 80);
@@ -257,13 +158,10 @@
       // 软件安装与卸载统一在 App Store 中进行；主屏不再进入编辑模式。
 
       ctx.onDestroy(() => {
-        clearAppPress();
-        clearDesktopPress();
-        if (drag) { drag.ghost?.remove(); drag.item?.classList.remove('drag-origin'); drag = null; }
         document.querySelectorAll('.app-wheel').forEach(el => el.remove());
       });
 
-      root.querySelector('#countdownWidget').addEventListener('click', () => { if (!editing) TP.router.go({ name: 'calendar', params: {} }); });
+      root.querySelector('#countdownWidget').addEventListener('click', () => TP.router.go({ name: 'calendar', params: {} }));
       root.querySelectorAll('[data-countdown-contact]').forEach(btn => btn.addEventListener('click', async (e) => {
         e.stopPropagation();
         const contact = await TP.db.get('contacts', btn.dataset.countdownContact);

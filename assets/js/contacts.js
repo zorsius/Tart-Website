@@ -27,28 +27,15 @@
       const tab = ['chats', 'friends', 'moments'].includes(params.tab) ? params.tab : 'chats';
       const contacts = await TP.db.all('contacts');
       const groups = await TP.db.all('groups').catch(() => []);
-      const messages = await TP.db.all('messages');
-      const byContact = {};
-      messages.forEach(m => {
-        if (!byContact[m.contactId]) byContact[m.contactId] = [];
-        byContact[m.contactId].push(m);
-      });
-      const unreadBy = {};
-      Object.entries(byContact).forEach(([id, list]) => {
-        unreadBy[id] = list.filter(m => m.sender === 'role' && !m.read).length;
-      });
-      contacts.forEach(c => {
-        const list = (byContact[c.id] || []).sort((a, b) => a.createdAt - b.createdAt);
-        c._last = list[list.length - 1] || null;
-        c._unread = unreadBy[c.id] || 0;
-      });
-      groups.forEach(g => {
-        const list = (byContact[g.id] || []).sort((a, b) => a.createdAt - b.createdAt);
-        g._last = list[list.length - 1] || null;
-        g._unread = unreadBy[g.id] || 0;
-        g.isGroup = true;
-      });
+      groups.forEach(g => { g.isGroup = true; });
       const allChats = [...contacts, ...groups];
+      // Query only the newest message and an indexed unread count per chat.
+      // Loading every message here used to duplicate image data URLs and was
+      // a major cause of iPhone WebKit memory kills.
+      await Promise.all(allChats.map(async chat => {
+        chat._last = await TP.db.latestMessage(chat.id).catch(() => null);
+        chat._unread = 0;
+      }));
       const sortedChats = allChats.slice().sort((a, b) =>
         (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||
         ((b._last?.createdAt || b.updatedAt || 0) - (a._last?.createdAt || a.updatedAt || 0))

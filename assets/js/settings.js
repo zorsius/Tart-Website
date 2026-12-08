@@ -246,16 +246,14 @@
     </section>`;
   }
 
-  const styleNames = { solid: '实色', glass: '毛玻璃' };
   const themeNames = { system: '跟随系统', light: '日间', dark: '夜间' };
 
   /* ---------------- Settings home ---------------- */
   TP.screens.settings = {
     async render() {
-      const [contacts, messages, unread, worldbookCount] = await Promise.all([
+      const [contacts, messages, worldbookCount] = await Promise.all([
         TP.db.count('contacts'),
         TP.db.count('messages'),
-        TP.db.all('messages').then(rows => rows.filter(m => m.sender === 'role' && !m.read).length),
         TP.db.count('worldbook')
       ]);
       const s = TP.settings;
@@ -275,14 +273,14 @@
           </button>
 
           ${group('个性化', [
-            row({ label: '美化设置', sub: '显示模式、底部软件栏、软件图标、背景与自定义样式', icon: 'palette', color: 'violet', value: `${themeNames[s.theme] || '跟随系统'} · ${styleNames[s.statusStyle] || '毛玻璃'} · ${styleNames[s.iconStyle] || '毛玻璃'}`, attrs: 'data-nav="appearance"' }),
+            row({ label: '美化设置', sub: '显示模式、背景与自定义样式', icon: 'palette', color: 'violet', value: themeNames[s.theme] || '跟随系统', attrs: 'data-nav="appearance"' }),
             row({ label: 'AI 设置', sub: `API、世界书与 AI 翻译 · ${worldbookCount} 条世界设定`, icon: 'sparkles', color: 'blue', value: aiValue, attrs: 'data-nav="ai"' }),
             row({ label: '功能概览', sub: '当前 Tart 网站全部功能一览', icon: 'compass', color: 'amber', attrs: 'data-nav="features"' }),
             row({ label: '使用指南', sub: '第一次来到这里，可以先看看', icon: 'help', color: 'teal', attrs: 'data-nav="guide"' })
           ])}
 
           ${group('数据', [
-            row({ label: '查看存储', sub: `${contacts} 位角色 · ${messages} 条消息 · ${unread} 条未读`, icon: 'database', color: 'green', attrs: 'data-nav="storage"' }),
+            row({ label: '查看存储', sub: `${contacts} 位角色 · ${messages} 条消息`, icon: 'database', color: 'green', attrs: 'data-nav="storage"' }),
             row({ label: '导入 / 导出备份', sub: '把整个网站的数据打包带走，或从备份恢复', icon: 'download', color: 'rose', attrs: 'data-nav="backup"' })
           ])}
 
@@ -396,10 +394,6 @@
   TP.screens.appearance = {
     async render() {
       const s = TP.settings;
-      const styles = [
-        { k: 'solid', name: '实色', desc: '雾蓝实色，柔和清晰' },
-        { k: 'glass', name: '毛玻璃', desc: '乳白磨砂，轻盈通透' }
-      ];
       const themes = [
         { k: 'system', name: '跟随系统', desc: '随设备自动切换' },
         { k: 'light', name: '日间模式', desc: '明亮柔和的浅色' },
@@ -422,7 +416,7 @@
           <section class="appearance-hero">
             <span class="eyebrow">MAKE IT YOURS</span>
             <h2>只留下你喜欢的质感</h2>
-            <p>显示模式点击后立即切换；底部软件栏、图标、背景与文字颜色在点击底部按钮后应用。</p>
+            <p>显示模式点击后立即切换；背景与文字颜色在点击底部按钮后应用。图标和底部软件栏统一为半透明白底黑色设计。</p>
           </section>
 
           <section class="setting-group">
@@ -464,30 +458,6 @@
               </label>
             </div>
             <p class="group-note">自动会在白色初始背景上使用深色文字；选择颜色后会应用到系统文字。</p>
-          </section>
-
-          <section class="setting-group">
-            <h2 class="group-title">底部软件栏外观</h2>
-            <div class="material-choice-grid" data-choice-group="status">
-              ${styles.map(st => `<button class="material-choice ${s.statusStyle === st.k ? 'selected' : ''}" data-status-choice="${st.k}">
-                <span class="status-preview status-${st.k}"><i></i><i></i><i></i></span>
-                <span class="material-copy"><strong>${st.name}</strong><small>${st.desc}</small></span>
-                <span class="choice-check">${TP.icon('check', 12)}</span>
-              </button>`).join('')}
-            </div>
-            <p class="group-note">只作用于主屏幕底部的软件栏，毛玻璃材质使用全站统一配色。</p>
-          </section>
-
-          <section class="setting-group">
-            <h2 class="group-title">软件图标外观</h2>
-            <div class="material-choice-grid" data-choice-group="icons">
-              ${styles.map(st => `<button class="material-choice ${s.iconStyle === st.k ? 'selected' : ''}" data-icon-choice="${st.k}">
-                <span class="icon-preview icon-${st.k}"><i></i><i></i><i></i></span>
-                <span class="material-copy"><strong>${st.name}</strong><small>${st.desc}</small></span>
-                <span class="choice-check">${TP.icon('check', 12)}</span>
-              </button>`).join('')}
-            </div>
-            <p class="group-note">同时作用于主屏幕与底部软件栏的图标。</p>
           </section>
 
           <section class="setting-group">
@@ -574,8 +544,6 @@
         theme: TP.settings.theme || 'system',
         systemTextColor: TP.settings.systemTextColor || 'auto',
         appWheelSide: TP.settings.appWheelSide === 'right' ? 'right' : 'left',
-        statusStyle: TP.settings.statusStyle,
-        iconStyle: TP.settings.iconStyle,
         wallpaper: TP.settings.wallpaper,
         lockWallpaper: TP.settings.lockWallpaper,
         musicFloatEnabled: TP.settings.musicFloatEnabled !== false,
@@ -658,18 +626,6 @@
           if (dot) dot.style.setProperty('--swatch', textPicker.value);
         });
       }
-      root.querySelectorAll('[data-status-choice]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          draft.statusStyle = btn.dataset.statusChoice;
-          select('[data-status-choice]', 'statusChoice', draft.statusStyle);
-        });
-      });
-      root.querySelectorAll('[data-icon-choice]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          draft.iconStyle = btn.dataset.iconChoice;
-          select('[data-icon-choice]', 'iconChoice', draft.iconStyle);
-        });
-      });
       const preview = root.querySelector('#wallpaperPreview');
       const clearBtn = root.querySelector('#wallpaperClear');
       const updateWallpaper = (url) => {
@@ -734,8 +690,6 @@
           theme: draft.theme,
           systemTextColor: draft.systemTextColor,
           appWheelSide: draft.appWheelSide,
-          statusStyle: draft.statusStyle,
-          iconStyle: draft.iconStyle,
           wallpaper: draft.wallpaper,
           lockWallpaper: draft.lockWallpaper,
           musicFloatEnabled: draft.musicFloatEnabled,
@@ -1139,23 +1093,17 @@
     async render() {
       const storeNames = ['contacts', 'messages', 'photos', 'music', 'whitenoise', 'moments', 'letters', 'cards', 'cardGroups', 'weibo', 'worldbook', 'stickers', 'divinations', 'netizens', 'groups'];
       const counts = {};
-      const sizes = {};
+      // Counting is cheap; loading every message/photo/card just to estimate
+      // per-store sizes can exhaust an iPhone WebView. The browser's storage
+      // estimate still provides the overall usage below.
       await Promise.all(storeNames.map(async name => {
-        const rows = await TP.db.all(name);
-        counts[name] = rows.length;
-        sizes[name] = rows.reduce((sum, row) => {
-          try {
-            if (row.blob instanceof Blob) return sum + row.blob.size;
-            if (row.dataUrl) return sum + row.dataUrl.length * 0.75;
-            return sum + JSON.stringify(row).length * 2;
-          } catch (_) { return sum; }
-        }, 0);
+        counts[name] = await TP.db.count(name).catch(() => 0);
       }));
       let estimate = { usage: 0, quota: 0 };
       try { estimate = await navigator.storage.estimate(); } catch (_) {}
       let persisted = false;
       try { persisted = await navigator.storage.persisted(); } catch (_) {}
-      const usage = estimate.usage || Object.values(sizes).reduce((a, b) => a + b, 0);
+      const usage = estimate.usage || 0;
       const quota = estimate.quota || 0;
       const percent = quota ? Math.min(100, (usage / quota) * 100) : 0;
       const labels = { contacts: '角色', messages: '消息', photos: '相册', music: '音乐', whitenoise: '白噪音', moments: '朋友圈', letters: '信件', cards: '字卡', cardGroups: '字卡分组', groups: '群聊', weibo: '论坛动态', worldbook: '世界书', stickers: '贴纸', divinations: '占卜记录', netizens: '论坛网友' };
@@ -1175,7 +1123,7 @@
           <section class="setting-group">
             <h2 class="group-title">内容占用</h2>
             <div class="storage-table">
-              ${storeNames.map(name => `<div class="storage-line"><span>${labels[name]}</span><span>${counts[name]} 项</span><strong>${TP.util.bytes(sizes[name])}</strong></div>`).join('')}
+              ${storeNames.map(name => `<div class="storage-line"><span>${labels[name]}</span><span>${counts[name]} 项</span><strong>—</strong></div>`).join('')}
             </div>
             <p class="group-note">IndexedDB 的实际配额通常为可用磁盘空间的一部分，可容纳大量文字、照片与音频。定期导出备份更安心。</p>
           </section>
@@ -1250,7 +1198,7 @@
         ['一起听', '音乐 App 可邀请一位或多位角色一起听，角色固定 50% 接受；聊天中角色也会按概率发出一起听邀请。'],
         ['AI', '仅用于中文翻译、Tart论坛网友发言 / 评论以及网友的世界书背景；需要在「设置 → AI 设置」填写接口、模型与 API 密钥；角色回复、群聊、回信与角色论坛内容不会调用 AI。'],
         ['音乐 / 相册 / 信箱 / 心灵求索', '本地音乐导入与播放、相册收藏与壁纸、角色主动来信与寄出后 5 小时回信、塔罗与雷诺曼占卜记录。'],
-        ['设置与安全', '点击即生效的跟随系统 / 日间 / 夜间显示模式、系统文字颜色色板、本机 .ttf/.zip 字体导入、底部软件栏与软件图标毛玻璃材质、主屏与锁屏自定义背景、自定义 CSS、4–8 位数字锁屏密码、通知与后台保活、系统通知、视频通话邀请通知、备份导入导出（仅 .json）与网站公告。'],
+        ['设置与安全', '点击即生效的跟随系统 / 日间 / 夜间显示模式、系统文字颜色色板、本机 .ttf/.zip 字体导入、统一的半透明白底黑色图标与底部软件栏、主屏与锁屏自定义背景、自定义 CSS、4–8 位数字锁屏密码、通知与后台保活、系统通知、视频通话邀请通知、备份导入导出（仅 .json）与网站公告。'],
         ['存储', '所有角色、字卡、聊天、相册、音乐、论坛、朋友圈、锁屏与设置均存储在浏览器本地 IndexedDB；清理浏览器数据会删除全部内容，建议定期备份。']
       ];
       return {

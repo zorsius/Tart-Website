@@ -7,8 +7,8 @@
     version: 2,
     // system / light / dark；跟随系统时监听系统主题变化。
     theme: 'system',
-    statusStyle: 'glass',
-    iconStyle: 'glass',
+    statusStyle: 'uniform',
+    iconStyle: 'uniform',
     systemTextColor: 'auto',
     forumNetizenChance: 15,
     countdownDate: null,
@@ -181,10 +181,8 @@
   }
 
   function appIconHTML(app, size = 60) {
-    return `<span class="app-icon" style="--icon-size:${size}px;--i1:${app.c1};--i2:${app.c2}" aria-hidden="true">
-      <span class="app-icon-gloss"></span>
-      <span class="app-icon-spark">✦</span>
-      <span class="app-icon-symbol">${TP.icon(app.icon, Math.round(size * 0.48))}</span>
+    return `<span class="app-icon" style="--icon-size:${size}px" aria-hidden="true">
+      <span class="app-icon-symbol">${TP.icon(app.icon, Math.round(size * 0.44))}</span>
     </span>`;
   }
 
@@ -192,10 +190,10 @@
     const saved = await TP.db.getMeta('settings', null);
     TP.settings = deepMerge(DEFAULT_SETTINGS, saved || {});
     // 迁移旧版外观字段，并移除主题选择概念。
-    if (!saved || !saved.statusStyle) TP.settings.statusStyle = (saved && saved.appearance) || 'glass';
-    if (!saved || !saved.iconStyle) TP.settings.iconStyle = (saved && saved.appearance) || 'glass';
-    TP.settings.statusStyle = ['solid', 'glass'].includes(TP.settings.statusStyle) ? TP.settings.statusStyle : 'glass';
-    TP.settings.iconStyle = ['solid', 'glass'].includes(TP.settings.iconStyle) ? TP.settings.iconStyle : 'glass';
+    // The appearance selectors were removed; both surfaces now use one fixed
+    // translucent-white/black-icon treatment.
+    TP.settings.statusStyle = 'uniform';
+    TP.settings.iconStyle = 'uniform';
     TP.settings.theme = ['system', 'light', 'dark'].includes(TP.settings.theme) ? TP.settings.theme : 'system';
     TP.settings.systemTextColor = TP.settings.systemTextColor === 'auto' || /^#[0-9a-f]{6}$/i.test(TP.settings.systemTextColor || '') ? (TP.settings.systemTextColor || 'auto') : 'auto';
     TP.settings.forumNetizenChance = Math.min(20, Math.max(10, Number(TP.settings.forumNetizenChance) || 15));
@@ -296,8 +294,8 @@
     const root = document.documentElement;
     const mode = effectiveTheme();
     root.dataset.theme = mode;
-    root.dataset.statusStyle = TP.settings.statusStyle || 'glass';
-    root.dataset.iconStyle = TP.settings.iconStyle || 'glass';
+    root.dataset.statusStyle = 'uniform';
+    root.dataset.iconStyle = 'uniform';
     root.dataset.themeMode = TP.settings.theme || 'system';
     const customText = /^#[0-9a-f]{6}$/i.test(TP.settings.systemTextColor || '') ? TP.settings.systemTextColor : '';
     const homeText = customText || (TP.settings.wallpaper ? '#ffffff' : '#1b1b22');

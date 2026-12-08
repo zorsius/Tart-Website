@@ -1,11 +1,11 @@
 (function () {
   const DB_NAME = 'tart_phone';
-  const DB_VERSION = 6;
+  const DB_VERSION = 7;
   const STORES = {
     meta: { keyPath: 'key' },
     contacts: { keyPath: 'id' },
     messages: { keyPath: 'id', indexes: [['contactId', 'contactId'], ['createdAt', 'createdAt'], ['contactIdCreatedAt', ['contactId', 'createdAt']]] },
-    photos: { keyPath: 'id' },
+    photos: { keyPath: 'id', indexes: [['createdAt', 'createdAt']] },
     music: { keyPath: 'id' },
     whitenoise: { keyPath: 'id' },
     moments: { keyPath: 'id' },
@@ -157,6 +157,21 @@
     return readMessageCursor(contactId, Number.MAX_SAFE_INTEGER, limit);
   }
 
+  async function latestMessage(contactId) {
+    const rows = await readMessageCursor(contactId, Number.MAX_SAFE_INTEGER, 1);
+    return rows[0] || null;
+  }
+
+  async function latestPhoto() {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('photos', 'readonly');
+      const req = tx.objectStore('photos').index('createdAt').openCursor(null, 'prev');
+      req.onsuccess = () => resolve(req.result ? req.result.value : null);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
   async function messagesBefore(contactId, beforeCreatedAt, limit = 60) {
     return readMessageCursor(contactId, beforeCreatedAt, limit);
   }
@@ -188,7 +203,7 @@
   window.TP = window.TP || {};
   window.TP.db = {
     open, get, all, count, put, bulkPut, remove, clear, getAllBy, getMeta, setMeta, transaction,
-    recentMessages, messagesBefore,
+    recentMessages, messagesBefore, latestMessage, latestPhoto,
     stores: STORES
   };
 })();
