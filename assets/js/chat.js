@@ -1123,9 +1123,16 @@
 
   function bubbleCssText(css) {
     if (!css) return '';
+    const raw = TP.util.sanitizeBubbleCss(css).trim();
+    // Last-resort raw layer: custom templates may define variables on :root,
+    // use complex selectors, or include image URLs that the scoping pass
+    // cannot safely rewrite. Keeping the original rules after the processed
+    // ones makes custom bubble images render even if scoping misses a rule.
+    const rawScoped = raw && !raw.includes('{') ? `.bubble { ${raw} }` : raw;
     return [
       `${BUBBLE_TYPE_GUARD} { padding: revert !important; background: revert !important; box-shadow: revert !important; border-radius: revert !important; }`,
-      forceBubbleCss(css)
+      forceBubbleCss(css),
+      rawScoped
     ].join('\n');
   }
 
