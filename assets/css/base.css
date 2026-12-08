@@ -1354,3 +1354,61 @@ body { background: var(--bg); }
   html, body, .site-shell, .screen-root, .page, .app-page, .home-page, .home-shell { height: 100vh !important; }
   .backdrop { height: 100vh; }
 }
+
+/* ---------- fixed icon / status appearance ---------- */
+/* One design everywhere: translucent white surface, black glyph, no gloss,
+   gradients, shadows or blur textures. */
+html[data-icon-style="uniform"] .app-icon,
+html[data-icon-style="uniform"] .app-icon:hover {
+  background: rgba(255, 255, 255, 0.62) !important;
+  color: #111 !important;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: none !important;
+  filter: none !important;
+  opacity: 1;
+}
+html[data-icon-style="uniform"] .app-icon::before,
+html[data-icon-style="uniform"] .app-icon::after,
+html[data-icon-style="uniform"] .app-icon-gloss,
+html[data-icon-style="uniform"] .app-icon-spark {
+  display: none !important;
+}
+html[data-icon-style="uniform"] .app-icon-symbol,
+html[data-icon-style="uniform"] .app-icon-symbol svg {
+  color: #111 !important;
+  filter: none !important;
+  text-shadow: none !important;
+}
+html[data-icon-style="uniform"] .spring-icon-wrap {
+  filter: none !important;
+}
+html[data-icon-style="uniform"] .home-folder-icon {
+  background: rgba(255, 255, 255, 0.62) !important;
+  color: #111 !important;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: none !important;
+  filter: none !important;
+}
+html[data-status-style="uniform"] .statusbar {
+  background: rgba(255, 255, 255, 0.62) !important;
+  color: #111 !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-status-style="uniform"] .home-dock {
+  background: rgba(255, 255, 255, 0.62) !important;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-status-style="uniform"] .home-dock .home-nav-item,
+html[data-status-style="uniform"] .home-dock .home-nav-item svg {
+  color: #111 !important;
+  opacity: 1;
+}
+html[data-status-style="uniform"] .home-dock-hint {
+  color: rgba(0, 0, 0, 0.5);
+}
