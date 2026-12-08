@@ -447,6 +447,11 @@
     let running = false;
     const check = async () => {
       if (document.hidden || running) return;
+      const ios = document.documentElement.classList.contains('ios-safe');
+      const route = TP.router?.current?.name || '';
+      // A minute tick while a chat is open used to compete with message images,
+      // avatars and syncing. Defer it until the user leaves the conversation.
+      if (ios && (route === 'chat' || route === 'groupChat')) return;
       running = true;
       try { await runBackgroundTicks(); }
       catch (err) { console.warn('Background tick skipped:', err); }
@@ -455,10 +460,10 @@
     const ios = document.documentElement.classList.contains('ios-safe');
     // Give the home screen and fonts/images time to settle after a Safari
     // reload before starting proactive/forum/moments work.
-    setTimeout(check, ios ? 15000 : 3500);
+    setTimeout(check, ios ? 20000 : 3500);
     setInterval(check, 60 * 1000);
-    window.addEventListener('tp:visible', () => setTimeout(check, ios ? 5000 : 300));
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(check, ios ? 5000 : 300); });
+    window.addEventListener('tp:visible', () => setTimeout(check, ios ? 8000 : 300));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(check, ios ? 8000 : 300); });
   }
 
   function setupKeyboardViewport() {
