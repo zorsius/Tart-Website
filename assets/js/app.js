@@ -145,21 +145,25 @@
         const player = TP.music.player;
         const track = player.queue[player.index];
         const audio = player.audio;
+        const noisePlaying = !!TP.whitenoise?.isPlaying?.();
         let party = null;
         try { party = await TP.db.getMeta('listenParty', null); } catch (_) {}
         const together = !!(party && Array.isArray(party.contactIds) && party.contactIds.length);
-        const show = !!track && !inMusic && (!!(audio && audio.src) || together);
+        const musicShow = !!track && (!!(audio && audio.src) || together);
+        const show = !inMusic && (musicShow || noisePlaying);
         if (!show) el.dataset.signature = '';
         el.hidden = !show;
         if (!show) return;
-        const playing = !!(audio && !audio.paused);
-        const signature = `${track.id}|${track.cover || ''}|${playing}|${expanded}`;
+        const playing = track ? !!(audio && !audio.paused) : noisePlaying;
+        const title = track ? (track.title || '音乐') : '白噪音';
+        const coverUrl = track ? (track.cover || '') : '';
+        const signature = `${track ? track.id : 'noise'}|${coverUrl}|${playing}|${noisePlaying}|${expanded}`;
         el.classList.toggle('expanded', expanded);
         el.classList.toggle('collapsed', !expanded);
         if (currentTrack && el.dataset.signature === signature) return;
-        currentTrack = track;
+        currentTrack = track || { id: 'noise', title: '白噪音' };
         el.dataset.signature = signature;
-        // Update in place so the capture-mode pointer listeners on the float stay valid.
+        // Update in place so capture-mode pointer listeners on the float stay valid.
         let core = el.querySelector('[data-music-float="core"]');
         if (!core) {
           core = document.createElement('button');
@@ -168,24 +172,27 @@
           core.innerHTML = '<span class="music-float-cover"></span><span class="music-float-pulse"></span>';
           el.appendChild(core);
         }
-        el.setAttribute('aria-label', track.title || '音乐');
-        core.setAttribute('aria-label', track.title || '音乐');
+        el.setAttribute('aria-label', title);
+        core.setAttribute('aria-label', title);
         const cover = core.querySelector('.music-float-cover');
-        if (cover) cover.style.backgroundImage = `url("${track.cover || ''}")`;
+        if (cover) cover.style.backgroundImage = coverUrl ? `url("${coverUrl}")` : '';
         const pulse = core.querySelector('.music-float-pulse');
         if (pulse) pulse.classList.toggle('playing', playing);
         let bar = el.querySelector('.music-float-bar');
         if (!bar) {
           bar = document.createElement('span');
           bar.className = 'music-float-bar';
-          bar.innerHTML = `<button data-music-float="prev" aria-label="上一首">${TP.icon('prev', 17)}</button><button data-music-float="toggle" aria-label="播放或暂停">${TP.icon('play', 18)}</button><button data-music-float="next" aria-label="下一首">${TP.icon('next', 17)}</button>`;
           el.appendChild(bar);
         }
-        const toggleBtn = bar.querySelector('[data-music-float="toggle"]');
-        if (toggleBtn) {
-          toggleBtn.innerHTML = TP.icon(playing ? 'pause' : 'play', 18);
-          toggleBtn.setAttribute('aria-label', playing ? '暂停' : '播放');
+        const parts = [];
+        if (track) {
+          parts.push(`<button data-music-float="prev" aria-label="上一首">${TP.icon('prev', 17)}</button>`);
+          parts.push(`<button data-music-float="toggle" aria-label="${playing ? '暂停' : '播放'}">${TP.icon(playing ? 'pause' : 'play', 18)}</button>`);
+          parts.push(`<button data-music-float="next" aria-label="下一首">${TP.icon('next', 17)}</button>`);
         }
+        parts.push(`<button data-music-float="noise" aria-label="${noisePlaying ? '暂停白噪音' : '开启白噪音'}">${TP.icon(noisePlaying ? 'pause' : 'headphones', 18)}</button>`);
+        bar.innerHTML = parts.join('');
+        el.classList.toggle('noise-only', !track);
       } finally {
         rendering = false;
       }
@@ -251,9 +258,11 @@
       if (btn.dataset.musicFloat === 'prev') TP.music.prev();
       if (btn.dataset.musicFloat === 'next') TP.music.next();
       if (btn.dataset.musicFloat === 'toggle') TP.music.toggle();
+      if (btn.dataset.musicFloat === 'noise') TP.whitenoise?.toggle();
       setTimeout(render, 60);
     });
     window.addEventListener('tp:music-state', render);
+    window.addEventListener('tp:whitenoise-state', render);
     window.addEventListener('tp:settings', render);
     window.addEventListener('tp:navigated', () => setTimeout(render, 80));
     window.addEventListener('tp:visible', render);
@@ -330,6 +339,32 @@
       }
       state.contacts[contact.id] = { due: now + nextTickDelay(min, max), last: now };
       changed = true;
+    }
+
+    // User locked chats: occasional paper notes and unlock requests. This is
+    // checked by the existing minute ticker, so no per-chat timers are added.
+    const locks = await TP.db.all('locks').catch(() => []);
+    for (const lock of locks) {
+      if (lock.lockedBy !== 'user' || lock.status !== 'active') continue;
+      if (!lock.noteDue) { lock.noteDue = now + TP.util.randomInt(10, 25) * 60 * 1000; changed = true; }
+      if (lock.noteDue && now >= lock.noteDue) {
+        try { await TP.chatEngine.sendUserLockNote(lock.targetContactId); } catch (err) { console.warn('User-lock note failed:', err); }
+        lock.noteDue = now + TP.util.randomInt(10, 25) * 60 * 1000;
+        changed = true;
+      }
+      if (!lock.unlockDue) { lock.unlockDue = now + TP.util.randomInt(30, 90) * 60 * 1000; changed = true; }
+      if (lock.unlockDue && now >= lock.unlockDue && !lock.unlockRequestPending) {
+        if (Math.random() * 100 < 45) {
+          try {
+            await TP.chatEngine.requestUserLockUnlock(lock.id);
+            lock.unlockRequestPending = true;
+            lock.unlockRequestedAt = Date.now();
+          } catch (err) { console.warn('User-lock request failed:', err); }
+        }
+        lock.unlockDue = now + TP.util.randomInt(30, 90) * 60 * 1000;
+        changed = true;
+      }
+      await TP.db.put('locks', lock);
     }
 
     if (TP.installed?.isInstalled('contacts') && TP.momentsTab) {

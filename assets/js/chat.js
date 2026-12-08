@@ -597,8 +597,148 @@
       await TP.db.put('locks', active);
       return null;
     }
+    if (active.lockedBy === 'user') return { ...active, requesterName: '你' };
     const requester = await TP.db.get('contacts', active.requesterId);
     return { ...active, requesterName: requester ? requester.name : '对方' };
+  }
+
+  async function lockChatByUser(contactId) {
+    const current = await isChatLocked(contactId);
+    if (current) {
+      TP.ui.toast('这段聊天已经被锁定', { type: 'default' });
+      return false;
+    }
+    const now = Date.now();
+    const lock = {
+      id: uid('lock'),
+      lockedBy: 'user',
+      targetContactId: contactId,
+      status: 'active',
+      createdAt: now,
+      lockedAt: now,
+      noteDue: now + randomInt(10, 25) * 60 * 1000,
+      unlockDue: now + randomInt(30, 90) * 60 * 1000,
+      unlockRequestPending: false
+    };
+    await TP.db.put('locks', lock);
+    await createMessage(contactId, {
+      sender: 'system',
+      type: 'event',
+      text: '你锁定了这段聊天。TA 可以申请解除，也会偶尔给你留一张纸条。',
+      meta: { lockId: lock.id, userLockStarted: true }
+    });
+    emitLockChange();
+    TP.ui.toast('已锁定这段聊天', { type: 'success' });
+    return true;
+  }
+
+  async function toggleUserLock(contactId) {
+    const locks = await TP.db.all('locks');
+    const active = locks.find(l => l.lockedBy === 'user' && l.targetContactId === contactId && l.status === 'active');
+    if (active) return unlockUserLock(active.id);
+    return lockChatByUser(contactId);
+  }
+
+  async function unlockUserLock(lockId) {
+    const lock = await getLock(lockId);
+    if (!lock || lock.lockedBy !== 'user' || lock.status !== 'active') return false;
+    lock.status = 'ended';
+    lock.endedAt = Date.now();
+    lock.endReason = 'user-unlocked';
+    lock.unlockRequestPending = false;
+    await TP.db.put('locks', lock);
+    await createMessage(lock.targetContactId, {
+      sender: 'system', type: 'event',
+      text: '你解除了这段聊天的锁定。',
+      meta: { lockId, userLockEnded: true }
+    });
+    emitLockChange();
+    TP.ui.toast('聊天锁已解除', { type: 'success' });
+    return true;
+  }
+
+  async function requestUserLockUnlock(lockId) {
+    const lock = await getLock(lockId);
+    if (!lock || lock.lockedBy !== 'user' || lock.status !== 'active' || lock.unlockRequestPending) return false;
+    const contact = await TP.db.get('contacts', lock.targetContactId);
+    if (!contact) return false;
+    lock.unlockRequestPending = true;
+    lock.unlockRequestedAt = Date.now();
+    lock.unlockPromptedAt = 0;
+    await TP.db.put('locks', lock);
+    const message = await createMessage(lock.targetContactId, {
+      sender: 'system', type: 'event',
+      text: `${contact.name} 想请你解除聊天锁定。`,
+      meta: { lockId, userLockUnlockRequest: true }
+    });
+    window.dispatchEvent(new CustomEvent('tp:user-lock-request', { detail: { contactId: lock.targetContactId, lockId, message } }));
+    return true;
+  }
+
+  async function resolveUserLockUnlock(lockId, agree) {
+    const lock = await getLock(lockId);
+    if (!lock || lock.lockedBy !== 'user' || lock.status !== 'active') return false;
+    const contact = await TP.db.get('contacts', lock.targetContactId);
+    const pending = await TP.db.recentMessages(lock.targetContactId, 100);
+    for (const message of pending) {
+      if (message.meta?.userLockUnlockRequest && !message.meta?.userLockResolved) {
+        message.meta = { ...message.meta, userLockResolved: true, userLockAccepted: !!agree };
+        await TP.db.put('messages', message);
+      }
+    }
+    if (agree) {
+      lock.status = 'ended';
+      lock.endedAt = Date.now();
+      lock.endReason = 'user-unlock-request';
+      lock.unlockRequestPending = false;
+      await TP.db.put('locks', lock);
+      await createMessage(lock.targetContactId, {
+        sender: 'system', type: 'event',
+        text: `你同意了${contact ? contact.name : '对方'}的解除申请，聊天锁已解除。`,
+        meta: { lockId, userLockEnded: true }
+      });
+      emitLockChange();
+      TP.ui.toast('已解除聊天锁定', { type: 'success' });
+      return true;
+    }
+    lock.unlockRequestPending = false;
+    lock.unlockDeclinedAt = Date.now();
+    lock.unlockDue = Date.now() + randomInt(30, 90) * 60 * 1000;
+    await TP.db.put('locks', lock);
+    await createMessage(lock.targetContactId, {
+      sender: 'system', type: 'event',
+      text: `你暂时没有解除聊天锁定。`,
+      meta: { lockId, userLockDeclined: true }
+    });
+    emitLockChange();
+    TP.ui.toast('继续保留聊天锁', { type: 'default' });
+    return false;
+  }
+
+  async function sendUserLockNote(contactId) {
+    const locks = await TP.db.all('locks');
+    const lock = locks.find(l => l.lockedBy === 'user' && l.targetContactId === contactId && l.status === 'active');
+    if (!lock) return false;
+    const contact = await TP.db.get('contacts', contactId);
+    if (!contact) return false;
+    const library = await getCardLibrary(contactId);
+    const pool = replyPool(library).filter(card => card && (card.front || card.text || card.back));
+    const card = pool.length ? pick(pool) : null;
+    const text = card ? (card.front || card.text || card.back || '') : '只是想告诉你，我还在。';
+    const message = await createMessage(contactId, {
+      sender: 'system', type: 'event', text: '',
+      meta: {
+        lockId: lock.id,
+        userLockNote: true,
+        noteText: text.slice(0, 2000),
+        noteKind: card?.kind || 'text',
+        noteTime: Date.now()
+      }
+    });
+    lock.noteDue = Date.now() + randomInt(10, 25) * 60 * 1000;
+    await TP.db.put('locks', lock);
+    window.dispatchEvent(new CustomEvent('tp:user-lock-note', { detail: { contactId, message } }));
+    return true;
   }
 
   async function approveLock(lockId) {
@@ -935,6 +1075,21 @@
   function messageHTML(message, contact, locks, previous) {
     if (message.recalled) return recalledHTML(message, contact);
     if (message.type === 'event') {
+      if (message.meta?.userLockNote) {
+        return `<details class="user-lock-note" data-mid="${escAttr(message.id)}">
+          <summary>${TP.icon('mail-open', 15)} ${esc(displayName(contact))} 留了一张纸条</summary>
+          <p>${esc(message.meta.noteText || '')}</p>
+        </details>`;
+      }
+      if (message.meta?.userLockUnlockRequest && !message.meta?.userLockResolved) {
+        return `<div class="system-line role-request-line" data-mid="${escAttr(message.id)}">
+          <span>${esc(message.text || 'TA 想请你解除聊天锁定。')}</span>
+          <span class="system-inline-actions">
+            <button class="system-inline-btn" data-user-lock-approve="${escAttr(message.meta.lockId)}">同意解除</button>
+            <button class="system-inline-btn ghost" data-user-lock-decline="${escAttr(message.meta.lockId)}">继续锁定</button>
+          </span>
+        </div>`;
+      }
       const avatarBtn = message.meta?.roleAvatarRequest && !message.meta?.roleAvatarResolved
         ? `<button class="system-inline-btn" data-role-avatar-request="${escAttr(contact.id)}">${TP.icon('user', 13)} 帮 TA 选头像</button>`
         : '';
@@ -1293,6 +1448,13 @@
 
   function lockBannerHTML(lock) {
     if (!lock) return '';
+    if (lock.lockedBy === 'user') {
+      return `<div class="chat-lock-banner active user-lock" data-lock-banner="${escAttr(lock.id)}">
+        ${TP.icon('lock', 17)}
+        <div class="lock-banner-copy"><strong>你锁定了这段聊天</strong><small>TA 可以申请解除，也会偶尔给你留一张纸条</small></div>
+        <div class="lock-banner-actions"><button class="lock-banner-btn danger" data-user-lock-release="${escAttr(lock.id)}">解除锁定</button></div>
+      </div>`;
+    }
     if (lock.status === 'pending') {
       return `<div class="chat-lock-banner pending" data-lock-banner="${escAttr(lock.id)}">
         ${TP.icon('lock', 17)}
@@ -1346,8 +1508,12 @@
       const relevant = findRelevantLock(locks, contact.id);
       let lock = null;
       if (relevant) {
-        const requester = await TP.db.get('contacts', relevant.requesterId);
-        lock = { ...relevant, requesterName: requester ? requester.name : '对方' };
+        if (relevant.lockedBy === 'user') {
+          lock = { ...relevant, requesterName: '你' };
+        } else {
+          const requester = await TP.db.get('contacts', relevant.requesterId);
+          lock = { ...relevant, requesterName: requester ? requester.name : '对方' };
+        }
       }
       const locked = lock && lock.status === 'active';
       let contactBg = contact.chatBg;
@@ -1438,6 +1604,7 @@
               <button data-plus-action="phone"><span class="plus-icon">${TP.icon('shield', 23)}</span>查手机</button>
               <button data-plus-action="avatar"><span class="plus-icon">${TP.icon('user', 23)}</span>换头像</button>
               <button data-plus-action="remark"><span class="plus-icon">${TP.icon('pen', 23)}</span>改备注</button>
+              <button data-plus-action="lock"><span class="plus-icon">${TP.icon('lock', 23)}</span>锁定聊天</button>
               <button data-plus-action="background"><span class="plus-icon">${TP.icon('image', 23)}</span>聊天背景</button>
               <button data-plus-action="bubblecss"><span class="plus-icon">${TP.icon('edit', 23)}</span>气泡 CSS</button>
             </div>
@@ -1613,6 +1780,27 @@
       if (state.typing[contact.id]) setTyping(true);
 
       function bindLockButtons(container) {
+        container.querySelectorAll('[data-user-lock-release]').forEach(btn => {
+          if (btn.dataset.bound) return; btn.dataset.bound = '1';
+          btn.addEventListener('click', async () => {
+            await TP.chatEngine.unlockUserLock(btn.dataset.userLockRelease);
+            TP.router.refresh();
+          });
+        });
+        container.querySelectorAll('[data-user-lock-approve]').forEach(btn => {
+          if (btn.dataset.bound) return; btn.dataset.bound = '1';
+          btn.addEventListener('click', async () => {
+            await TP.chatEngine.resolveUserLockUnlock(btn.dataset.userLockApprove, true);
+            TP.router.refresh();
+          });
+        });
+        container.querySelectorAll('[data-user-lock-decline]').forEach(btn => {
+          if (btn.dataset.bound) return; btn.dataset.bound = '1';
+          btn.addEventListener('click', async () => {
+            await TP.chatEngine.resolveUserLockUnlock(btn.dataset.userLockDecline, false);
+            TP.router.refresh();
+          });
+        });
         container.querySelectorAll('[data-lock-approve]').forEach(btn => {
           if (btn.dataset.bound) return; btn.dataset.bound = '1';
           btn.addEventListener('click', async () => {
@@ -1690,7 +1878,7 @@
         if (message.createdAt - lastMessageTs > 5 * 60 * 1000) html += timeChip(message.createdAt);
         html += messageHTML(message, contact, locks, null);
         messagesEl.insertAdjacentHTML('beforeend', html);
-        if (message.type === 'lock') bindLockButtons(messagesEl);
+        if (message.type === 'lock' || message.meta?.userLockUnlockRequest) bindLockButtons(messagesEl);
         lastMessageTs = message.createdAt;
         if (message.sender === 'role') {
           message.read = true;
@@ -1823,9 +2011,37 @@
         showAvatarPrompt(e.detail.message, { force: !!e.detail.force });
       }
 
+      let userLockPrompting = false;
+      async function maybeShowUserLockPrompt(preferredLockId = '') {
+        if (document.hidden || userLockPrompting) return;
+        const locks = await TP.db.all('locks').catch(() => []);
+        const lock = locks.find(l => l.lockedBy === 'user' && l.targetContactId === contact.id &&
+          l.status === 'active' && l.unlockRequestPending && (!preferredLockId || l.id === preferredLockId));
+        if (!lock || lock.unlockPromptedAt) return;
+        lock.unlockPromptedAt = Date.now();
+        await TP.db.put('locks', lock);
+        userLockPrompting = true;
+        try {
+          const agree = await TP.ui.dialog({
+            title: `${contact.name} 想解除聊天锁定`,
+            message: `TA 希望你能解除这段聊天的锁定。同意后你就可以继续给 TA 发消息；拒绝则会继续保持锁定。`,
+            confirmText: '同意解除',
+            cancelText: '继续锁定'
+          });
+          await TP.chatEngine.resolveUserLockUnlock(lock.id, !!agree);
+        } finally {
+          userLockPrompting = false;
+        }
+      }
+      function onUserLockRequest(e) {
+        if (e.detail?.contactId !== contact.id) return;
+        maybeShowUserLockPrompt(e.detail.lockId || '');
+      }
+
       function onVisible() {
         syncVisibleMessages();
         maybeShowAvatarPrompt();
+        maybeShowUserLockPrompt();
         getLocks().then(async () => {
           const current = await isChatLocked(contact.id);
           if (!!current !== locked) TP.router.refresh();
@@ -1843,13 +2059,14 @@
       window.addEventListener('tp:lock-change', onLockChange);
       window.addEventListener('tp:visible', onVisible);
       window.addEventListener('tp:avatar-request', onAvatarRequest);
+      window.addEventListener('tp:user-lock-request', onUserLockRequest);
       document.addEventListener('visibilitychange', onDocumentVisible);
       window.addEventListener('focus', onDocumentVisible);
       window.addEventListener('pageshow', onDocumentVisible);
       // Last-resort reconciliation: some WebViews drop custom events entirely
       // while a tab is frozen; a lightweight visible-only poll catches them.
       const visibleSyncTimer = setInterval(syncVisibleMessages, 5000);
-      setTimeout(maybeShowAvatarPrompt, 500);
+      setTimeout(() => { maybeShowAvatarPrompt(); maybeShowUserLockPrompt(); }, 500);
       ctx.onDestroy(() => {
         clearInterval(visibleSyncTimer);
         window.removeEventListener('tp:chat-message', onChatMessage);
@@ -1859,6 +2076,7 @@
         window.removeEventListener('tp:lock-change', onLockChange);
         window.removeEventListener('tp:visible', onVisible);
         window.removeEventListener('tp:avatar-request', onAvatarRequest);
+        window.removeEventListener('tp:user-lock-request', onUserLockRequest);
         document.removeEventListener('visibilitychange', onDocumentVisible);
         window.removeEventListener('focus', onDocumentVisible);
         window.removeEventListener('pageshow', onDocumentVisible);
@@ -2058,6 +2276,10 @@
           if (action === 'remark') openRemarkRequest();
           if (action === 'background') openChatBackground();
           if (action === 'bubblecss') openBubbleCss();
+          if (action === 'lock') {
+            await TP.chatEngine.toggleUserLock(contact.id);
+            TP.router.refresh();
+          }
         });
       });
 
@@ -2862,6 +3084,12 @@
     approveLock,
     unlockLock,
     requestUnlock,
+    lockChatByUser,
+    unlockUserLock,
+    toggleUserLock,
+    requestUserLockUnlock,
+    resolveUserLockUnlock,
+    sendUserLockNote,
     resolveRoleAdd,
     isChatLocked,
     proactive,

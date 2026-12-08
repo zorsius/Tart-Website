@@ -5,6 +5,7 @@
   const details = {
     mail: { rating: '4.9', size: '2.1 MB', features: ['给任意角色写一封长信', '角色会在寄出后写来回信', '收藏、搜索与本地保存'] },
     music: { rating: '4.8', size: '3.4 MB', features: ['导入本地 MP3 / WAV / M4A', '自动读取歌曲信息', '邀请角色一起听', '随机播放与单曲循环'] },
+    whitenoise: { rating: '4.9', size: '0.2 MB', features: ['雨声 / 海浪 / 风声 / 篝火等环境音', '来自 A Soft Murmur', '15 / 30 / 60 / 90 分钟定时关闭', '音乐悬浮栏快捷开关'] },
     divination: { rating: '4.9', size: '1.8 MB', features: ['22 张大牌塔罗', '36 张雷诺曼', '单张与三张牌阵', '保存每一次占卜记录'] },
     calendar: { rating: '4.9', size: '620 KB', features: ['选择在一起的第一天', '倒数日每天自动计算', '与主屏幕组件同步'] },
     cards: { rating: '4.7', size: '1.2 MB', features: ['公用与角色专属字卡库', '文字 / 表情包 / 头像 / 拍一拍 / emoji / 备注', '头像支持相册与本地 jpg / png', '分组与批量导入表情包'] },

@@ -182,6 +182,7 @@
     audio.load();
     if (!document.hidden) updateMusicUI();
     if (autoplay) {
+      if (TP.whitenoise?.isPlaying?.()) TP.whitenoise.stop();
       audio.play().catch(err => {
         console.warn('Playback failed', err);
         if (err.name !== 'AbortError') TP.ui.toast('无法播放这个音频文件', { type: 'error' });
@@ -194,8 +195,10 @@
     if (!player.queue.length) return;
     if (player.index < 0) { loadTrack(0); return; }
     if (!audio.src) { loadTrack(player.index); return; }
-    if (audio.paused) audio.play().catch(() => TP.ui.toast('无法播放这个音频文件', { type: 'error' }));
-    else audio.pause();
+    if (audio.paused) {
+      if (TP.whitenoise?.isPlaying?.()) TP.whitenoise.stop();
+      audio.play().catch(() => TP.ui.toast('无法播放这个音频文件', { type: 'error' }));
+    } else audio.pause();
   }
 
   function nextTrack(manual = true) {
