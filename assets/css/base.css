@@ -1382,6 +1382,26 @@ html[data-icon-style="uniform"] .app-icon-symbol svg {
 html[data-icon-style="uniform"] .spring-icon-wrap {
   filter: none !important;
 }
+html[data-icon-style="uniform"] .app-wheel-icon {
+  /* The selector can use an opaque white disc; the black glyph stays clear. */
+  background: #fff !important;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-icon-style="uniform"] .app-wheel-item.selected .app-wheel-icon {
+  box-shadow: 0 0 0 2px #111 !important;
+}
+html[data-icon-style="uniform"] .app-wheel-icon .app-icon {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: #111 !important;
+}
+html[data-icon-style="uniform"] .app-wheel-name {
+  color: #111 !important;
+}
 html[data-icon-style="uniform"] .home-folder-icon {
   background: rgba(255, 255, 255, 0.62) !important;
   color: #111 !important;
