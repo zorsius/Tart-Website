@@ -116,10 +116,13 @@
     document.body.appendChild(button);
   }
 
-  const wantDiag = () => /[?&]diag=1(?:&|$)/.test(location.search) || location.hash === '#diag';
-  if (wantDiag()) {
-    const start = () => { showButton(); setTimeout(panel, 900); };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
-    else start();
+  // Always available: the URL may not keep query parameters (GitHub Pages,
+  // in-app browsers, home-screen shortcuts), so the log button is permanent
+  // but tiny. Opening the panel is still a manual tap.
+  const start = () => showButton();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+  if (/[?&]diag=1(?:&|$)/.test(location.search) || location.hash === '#diag') {
+    setTimeout(panel, 900);
   }
 })();
