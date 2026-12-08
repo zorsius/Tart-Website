@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
   const TP = window.TP;
   const { esc } = TP.util;
 
@@ -24,7 +24,11 @@
     timerMinutes: 0,
     timerId: null,
     endsAt: 0,
-    loading: false
+    loading: false,
+    mode: 'remote',
+    ctx: null,
+    sourceNode: null,
+    gainNode: null
   };
 
   function emit() {
@@ -50,7 +54,8 @@
     if (state.audio) return state.audio;
     const audio = new Audio();
     audio.loop = true;
-    audio.preload = 'none';
+    audio.preload = 'auto';
+    audio.referrerPolicy = 'no-referrer';
     audio.setAttribute('playsinline', '');
     audio.addEventListener('ended', () => {
       // loop should handle this; restart if a browser ends the stream.
@@ -69,6 +74,56 @@
     return `${BASE}/${item.file}`;
   }
 
+  function startLocal(type) {
+    stop();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return false;
+    try {
+      const ctx = new Ctx();
+      const length = Math.floor(ctx.sampleRate * 2);
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let brown = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        let sample = white;
+        if (type === 'pink' || type === 'brownnoise' || type === 'rain' || type === 'stream') {
+          b0 = 0.99886 * b0 + white * 0.0555179;
+          b1 = 0.99332 * b1 + white * 0.0750759;
+          b2 = 0.96900 * b2 + white * 0.1538520;
+          b3 = 0.86650 * b3 + white * 0.3104856;
+          b4 = 0.55000 * b4 + white * 0.5329522;
+          b5 = -0.7616 * b5 - white * 0.0168980;
+          sample = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+          b6 = white * 0.115926;
+        } else if (type === 'brownnoise') {
+          brown = (brown + white * 0.02) * 0.998;
+          sample = brown * 3.2;
+        }
+        data[i] = Math.max(-1, Math.min(1, sample * 0.6));
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.22;
+      source.connect(gain).connect(ctx.destination);
+      source.start();
+      state.ctx = ctx;
+      state.sourceNode = source;
+      state.gainNode = gain;
+      state.mode = 'local';
+      state.playing = true;
+      armTimer();
+      emit();
+      TP.ui.toast('在线音源不可用，已切换为本地白噪音', { type: 'default', duration: 2600 });
+      return true;
+    } catch (_) {
+      stop();
+      return false;
+    }
+  }
+
   async function start(type = state.type) {
     state.type = TYPES.some(t => t.key === type) ? type : TYPES[0].key;
     if (state.playing && state.audio && state.audio.src) {
@@ -81,7 +136,9 @@
     if (music && !music.paused) music.pause();
     const audio = ensureAudio();
     state.loading = true;
+    state.mode = 'remote';
     audio.src = sourceFor(state.type);
+    try { audio.load(); } catch (_) {}
     try {
       await audio.play();
       state.playing = true;
@@ -93,9 +150,7 @@
       state.loading = false;
       state.lastError = `${err?.name || 'Error'}: ${err?.message || ''}`;
       console.warn('White noise playback failed:', state.lastError, audio.error);
-      TP.ui.toast('白噪音加载失败，请检查网络或稍后重试', { type: 'error' });
-      stop();
-      return false;
+      return startLocal(state.type);
     }
   }
 
@@ -106,6 +161,16 @@
       state.audio.removeAttribute('src');
       try { state.audio.load(); } catch (_) {}
     }
+    if (state.sourceNode) {
+      try { state.sourceNode.stop(); } catch (_) {}
+      try { state.sourceNode.disconnect(); } catch (_) {}
+    }
+    if (state.ctx) {
+      try { state.ctx.close(); } catch (_) {}
+    }
+    state.sourceNode = null;
+    state.ctx = null;
+    state.gainNode = null;
     state.playing = false;
     state.loading = false;
     emit();
@@ -138,6 +203,7 @@
     return {
       playing: state.playing,
       type: state.type,
+      mode: state.mode,
       timerMinutes: state.timerMinutes,
       endsAt: state.endsAt,
       lastError: state.lastError || '',
