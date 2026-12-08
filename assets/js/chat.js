@@ -1091,17 +1091,26 @@
   function forceBubbleCss(css) {
     let source = TP.util.sanitizeBubbleCss(css).trim();
     if (source && !source.includes('{')) source = `.bubble { ${source} }`;
+    // Protect url(...) values (especially data: URLs containing ';' or '}')
+    // before scoping and !important injection. Otherwise the property regex
+    // cuts a data URL at its first semicolon and the image disappears.
+    const urls = [];
+    source = source.replace(/url\s*\((?:[^()]|\([^()]*\))*\)/gi, match => {
+      urls.push(match);
+      return `__TP_BUBBLE_URL_${urls.length - 1}__`;
+    });
     const scoped = source.replace(/([^{}]+)\{/g, (match, selector) => {
       const sel = selector.trim();
       if (!sel || sel.startsWith('@') || sel.includes('#chatMessages')) return match;
       const parts = sel.split(',').map(part => `#chatMessages ${part.trim()}`).join(', ');
       return `${parts} {`;
     });
-    return scoped.replace(/([a-zA-Z-]+)\s*:\s*([^;{}]+)(;|(?=}))/g, (match, prop, value, end) => {
+    const injected = scoped.replace(/([a-zA-Z-]+)\s*:\s*([^;{}]+)(;|(?=}))/g, (match, prop, value, end) => {
       const val = value.trim();
       if (!val || /!important/i.test(val)) return match;
       return `${prop}: ${val} !important${end === ';' ? ';' : ''}`;
     });
+    return injected.replace(/__TP_BUBBLE_URL_(\d+)__/g, (_, index) => urls[Number(index)] || '');
   }
   const BUBBLE_TYPE_GUARD = '.bubble.message:not(.bubble-sticker):not(.bubble-media):not(.bubble-emoji-alone):not(.bubble-survey):not(.bubble-listen)';
 
