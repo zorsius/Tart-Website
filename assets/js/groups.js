@@ -6,6 +6,10 @@
     ['常用', TP.cardlib.SYSTEM_EMOJI.slice(0, 12)],
     ['心情', TP.cardlib.SYSTEM_EMOJI.slice(12)]
   ];
+  let pendingGroupData = null;
+  function groupInitialLimit() {
+    return document.documentElement.classList.contains('ios-safe') ? 40 : 60;
+  }
 
   function memberOf(group, members, id) {
     return members.find(m => m.id === id) || { id, name: '群成员', avatar: null };
@@ -716,10 +720,11 @@
       const [group, contacts, recent] = await Promise.all([
         TP.db.get('groups', params.id),
         TP.db.all('contacts'),
-        TP.db.recentMessages(params.id, 61)
+        TP.db.recentMessages(params.id, groupInitialLimit() + 1)
       ]);
       if (!group) return { html: `<div class="app-view">${TP.ui.navbar('群聊', { back: true })}<div class="screen-scroll">${TP.ui.emptyState('users', '群聊不存在')}</div></div>` };
-      const hasOlderMessages = recent.length > 60;
+      pendingGroupData = { id: params.id, group, contacts, recent };
+      const hasOlderMessages = recent.length > groupInitialLimit();
       const messages = hasOlderMessages ? recent.slice(1) : recent;
       messages.sort((a, b) => a.createdAt - b.createdAt);
       const members = (group.memberIds || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
@@ -796,13 +801,19 @@
     },
 
     async mount(root, params, ctx) {
-      const [group, contacts, recent] = await Promise.all([
-        TP.db.get('groups', params.id),
-        TP.db.all('contacts'),
-        TP.db.recentMessages(params.id, 61)
-      ]);
+      let group, contacts, recent;
+      if (pendingGroupData?.id === params.id) {
+        ({ group, contacts, recent } = pendingGroupData);
+        pendingGroupData = null;
+      } else {
+        [group, contacts, recent] = await Promise.all([
+          TP.db.get('groups', params.id),
+          TP.db.all('contacts'),
+          TP.db.recentMessages(params.id, groupInitialLimit() + 1)
+        ]);
+      }
       if (!group) return;
-      const msgs = recent.length > 60 ? recent.slice(1) : recent;
+      const msgs = recent.length > groupInitialLimit() ? recent.slice(1) : recent;
       const groupBack = root.querySelector('.js-nav-back');
       if (groupBack) {
         let backTapped = false;
@@ -846,7 +857,7 @@
         if (syncingGroupMessages || !groupMessagesEl) return;
         syncingGroupMessages = true;
         try {
-          const all = await TP.db.recentMessages(group.id, 80);
+          const all = await TP.db.recentMessages(group.id, document.documentElement.classList.contains('ios-safe') ? 40 : 80);
           const rendered = Array.from(groupMessagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
           const latestRendered = rendered.length ? rendered[rendered.length - 1] : '';
           const latestIndex = latestRendered ? all.findIndex(m => m.id === latestRendered) : -1;

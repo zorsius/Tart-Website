@@ -24,6 +24,13 @@
     activeCall: null
   };
 
+  function initialMessageLimit() {
+    // iPhone WebKit is much more likely to be killed while decoding a long
+    // image-heavy history. Keep the same history available through
+    // "查看更早之前的消息", but start with a smaller DOM on iOS.
+    return document.documentElement.classList.contains('ios-safe') ? 60 : 120;
+  }
+
   function isActiveChat(contactId) {
     return TP.router.current && TP.router.current.name === 'chat' && TP.router.current.params && TP.router.current.params.id === contactId && !document.hidden;
   }
@@ -1595,13 +1602,18 @@
       if (!contact) {
         return { html: `<div class="app-view">${TP.ui.navbar('聊天', { back: true })}<div class="screen-scroll">${TP.ui.emptyState('users', '这个人已经离开了', '角色可能已被删除。')}</div></div>` };
       }
+      const messageLimit = initialMessageLimit();
       const [recentMessages, allLocks] = await Promise.all([
-        TP.db.recentMessages(contact.id, 121),
+        TP.db.recentMessages(contact.id, messageLimit + 1),
         TP.db.all('locks')
       ]);
-      const hasOlderMessages = recentMessages.length > 120;
+      const hasOlderMessages = recentMessages.length > messageLimit;
       const messages = hasOlderMessages ? recentMessages.slice(1) : recentMessages;
       messages.sort((a, b) => a.createdAt - b.createdAt);
+      // Reuse this read in mount(). Previously render() and mount() each loaded
+      // 121 messages, duplicating large image data URLs and creating a memory
+      // spike exactly when opening a chat on iOS.
+      state.initialChatMessages = { contactId: contact.id, rows: recentMessages };
       // clean expired active locks
       const now = Date.now();
       for (const lock of allLocks) {
@@ -1827,16 +1839,23 @@
       const plusPanel = root.querySelector('#plusPanel');
       let quote = null;
       let lastMessageTs = 0;
-      const initialRecent = await TP.db.recentMessages(contact.id, 121);
-      const initialMessages = initialRecent.length > 120 ? initialRecent.slice(1) : initialRecent;
+      let initialRecent;
+      const messageLimit = initialMessageLimit();
+      if (state.initialChatMessages?.contactId === contact.id) {
+        initialRecent = state.initialChatMessages.rows;
+        state.initialChatMessages = null;
+      } else {
+        initialRecent = await TP.db.recentMessages(contact.id, messageLimit + 1);
+      }
+      const initialMessages = initialRecent.length > messageLimit ? initialRecent.slice(1) : initialRecent;
       initialMessages.sort((a, b) => a.createdAt - b.createdAt);
       lastMessageTs = initialMessages.length ? initialMessages[initialMessages.length - 1].createdAt : Date.now();
 
-      // mark read
+      // Batch the read flags instead of one IndexedDB transaction per message.
       const unread = initialMessages.filter(m => m.sender === 'role' && !m.read);
-      for (const m of unread) {
-        m.read = true;
-        await TP.db.put('messages', m);
+      if (unread.length) {
+        unread.forEach(m => { m.read = true; });
+        await TP.db.bulkPut('messages', unread).catch(() => {});
       }
 
       const getLocks = () => TP.db.all('locks');
@@ -2025,7 +2044,7 @@
         if (syncingVisibleMessages) return;
         syncingVisibleMessages = true;
         try {
-          const all = await TP.db.recentMessages(contact.id, 80);
+          const all = await TP.db.recentMessages(contact.id, document.documentElement.classList.contains('ios-safe') ? 40 : 80);
           const rendered = Array.from(messagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
           const renderedSet = new Set(rendered);
           const latestDb = all.length ? all[all.length - 1].id : '';
