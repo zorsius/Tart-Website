@@ -191,39 +191,43 @@
 
   async function ensureSystemEmoji() {
     try {
-      const done = await TP.db.getMeta('systemEmojiV5', false);
-      if (!done) {
-        const cards = await TP.db.all('cards');
-        const existing = new Set(cards.map(c => c.id));
-        const rows = SYSTEM_EMOJI
-          .map((emoji, i) => ({ id: `sys_emoji_${i}`, emoji, i }))
-          .filter(row => !existing.has(row.id))
-          .map(row => ({
-            id: row.id,
-            scope: 'user',
-            ownerId: '',
-            kind: 'emoji',
-            groupId: null,
-            front: row.emoji,
-            back: '',
-            tag: '系统 emoji',
-            system: true,
-            known: true,
-            createdAt: Date.now() + row.i
-          }));
-        if (rows.length) await TP.db.bulkPut('cards', rows);
-        await TP.db.setMeta('systemEmojiV5', true);
-      }
-      // 旧版系统 emoji 位于公用库，迁移到用户专属字卡库。
+      // Avoid scanning the whole card table (including large images) on every
+      // app launch. One cheap lookup is enough; if the public system emoji is
+      // missing (e.g. after clearing/importing cards), recreate it.
+      const flagged = await TP.db.getMeta('systemEmojiV6', false);
+      const sample = await TP.db.get('cards', 'sys_emoji_0');
+      if (flagged && sample && scopeOf(sample) === 'public') return;
       const cards = await TP.db.all('cards');
+      const existing = new Set(cards.map(c => c.id));
+      const rows = SYSTEM_EMOJI
+        .map((emoji, i) => ({ id: `sys_emoji_${i}`, emoji, i }))
+        .filter(row => !existing.has(row.id))
+        .map(row => ({
+          id: row.id,
+          scope: 'public',
+          ownerId: '',
+          kind: 'emoji',
+          groupId: null,
+          front: row.emoji,
+          back: '',
+          tag: '系统 emoji',
+          system: true,
+          known: true,
+          createdAt: Date.now() + row.i
+        }));
+      if (rows.length) await TP.db.bulkPut('cards', rows);
+      // System emoji belongs in the public library. Character-specific
+      // sys_emoji_<ownerId>_<i> cards remain in that character's library.
       for (const card of cards) {
-        if (card.system === true && card.kind === 'emoji' && card.scope !== 'user' && card.scope !== 'character') {
-          card.scope = 'user';
-          card.ownerId = '';
-          await TP.db.put('cards', card);
+        if (card.system === true && card.kind === 'emoji' && /^sys_emoji_\d+$/.test(String(card.id || ''))) {
+          if (card.scope !== 'public' || card.ownerId) {
+            card.scope = 'public';
+            card.ownerId = '';
+            await TP.db.put('cards', card);
+          }
         }
       }
-      await TP.db.setMeta('systemEmojiV4', true);
+      await TP.db.setMeta('systemEmojiV6', true);
     } catch (err) {
       console.warn('System emoji seed skipped', err);
     }

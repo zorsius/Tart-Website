@@ -445,7 +445,7 @@
       function renderKindTabs() {
         const scope = scopeCards();
         const allowedKinds = state.scope === 'public'
-          ? CARD_KIND_META().filter(meta => meta.key !== 'emoji')
+          ? CARD_KIND_META()
           : state.scope === 'user'
             ? CARD_KIND_META().filter(meta => meta.key !== 'note')
             : CARD_KIND_META();

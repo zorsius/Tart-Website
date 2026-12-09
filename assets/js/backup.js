@@ -4,7 +4,7 @@
 
   const CATEGORIES = [
     { key: 'profile', label: '角色与基础设置', desc: '角色档案、群聊、网友、世界书、锁屏与设置', stores: ['contacts', 'groups', 'netizens', 'worldbook', 'locks'] },
-    { key: 'cards', label: '字卡与卡组', desc: '文字字卡、表情文字、拍一拍、emoji、备注与分组', stores: ['cards', 'cardGroups'] },
+    { key: 'cards', label: '字卡与卡组', desc: '字卡、表情包图片、拍一拍、emoji、备注与分组', stores: ['cards', 'cardGroups'] },
     { key: 'chat', label: '聊天与互动记录', desc: '聊天文字、朋友圈、信件、论坛和占卜文字', stores: ['messages', 'moments', 'letters', 'weibo', 'divinations'] }
   ];
 
@@ -59,7 +59,16 @@
     const data = {};
     for (const store of category.stores) {
       const rows = await TP.db.all(store);
-      data[store] = rows.map(row => cleanTextRow(row));
+      if (category.key === 'cards') {
+        // Card backup intentionally supports text and pat only. Other kinds
+        // (stickers/avatars/emoji/notes) are not exported.
+        const allowed = new Set(['text', 'pat']);
+        data[store] = rows
+          .filter(row => allowed.has(row.kind || 'text'))
+          .map(row => cleanTextRow(row));
+      } else {
+        data[store] = rows.map(row => cleanTextRow(row));
+      }
     }
     if (category.key === 'profile') {
       const settings = stripText(JSON.parse(JSON.stringify(TP.settings)));
@@ -80,11 +89,11 @@
   function openExportSheet() {
     const handle = TP.ui.sheet({
       title: '导出文字备份',
-      subtitle: '只导出文字内容，不包含音乐、照片和图片文件。',
+      subtitle: '字卡与卡组会包含表情包图片；音乐、相册照片和壁纸不会导出。',
       body: `<div class="form-stack">
         <div class="backup-category-list">${categoryChecks()}</div>
         <label class="check-row"><input type="checkbox" id="exportFolder"><span><strong>保存为文件夹（支持时）</strong><small>电脑 Chrome / Edge 会生成文件夹，每个分类一个 JSON；手机则生成单个 JSON 文本文件。</small></span></label>
-        <p class="form-hint">${TP.icon('shield', 13)} 图片、头像、壁纸、MP3 音乐不会写入备份。</p>
+        <p class="form-hint">${TP.icon('shield', 13)} 相册照片、壁纸、MP3 不会写入备份；字卡表情包图片会保留。</p>
       </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="doTextExport">导出</button>`
     });
@@ -212,14 +221,72 @@
     await restoreBackup(merged, selectedCats);
   }
 
+  function preparePublicCardImport(cards, groups) {
+    const allowed = new Set(['text', 'pat']);
+    const groupIdMap = new Map();
+    const publicGroups = [];
+    const byKey = new Map();
+    for (const group of (groups || [])) {
+      const kind = allowed.has(group.kind) ? group.kind : 'text';
+      const name = String(group.name || '未命名分组').slice(0, 80);
+      if (!allowed.has(group.kind || 'text')) continue;
+      const key = `${kind}\u0000${name}`;
+      let mapped = byKey.get(key);
+      if (!mapped) {
+        mapped = uid('cardgroup');
+        byKey.set(key, mapped);
+        publicGroups.push({
+          ...group,
+          id: mapped,
+          scope: 'public',
+          ownerId: '',
+          kind,
+          name,
+          createdAt: group.createdAt || Date.now()
+        });
+      }
+      if (group.id) groupIdMap.set(group.id, mapped);
+    }
+    const publicCards = [];
+    for (const card of (cards || [])) {
+      const kind = allowed.has(card.kind) ? card.kind : 'text';
+      if (!allowed.has(card.kind || 'text')) continue;
+      let groupId = card.groupId ? groupIdMap.get(card.groupId) : null;
+      if (!groupId && card.groupName) {
+        const key = `${kind}\u0000${String(card.groupName).slice(0, 80)}`;
+        groupId = byKey.get(key) || null;
+        if (!groupId) {
+          groupId = uid('cardgroup');
+          byKey.set(key, groupId);
+          publicGroups.push({
+            id: groupId, scope: 'public', ownerId: '', kind,
+            name: String(card.groupName).slice(0, 80), createdAt: Date.now()
+          });
+        }
+      }
+      publicCards.push({
+        ...card,
+        id: uid('card'),
+        scope: 'public',
+        ownerId: '',
+        kind,
+        groupId,
+        groupName: undefined,
+        createdAt: card.createdAt || Date.now()
+      });
+    }
+    return { groups: publicGroups, cards: publicCards };
+  }
+
   async function restoreBackup(payload, selectedCats) {
     const available = payload.categories || {};
     const cats = selectedCats.filter(c => available[c.key] || c.stores.some(s => Array.isArray(payload.data[s])));
     if (!cats.length) { TP.ui.toast('备份里没有所选分类的内容', { type: 'error', duration: 4000 }); return; }
     const counts = cats.map(c => `${c.label}：${c.stores.reduce((n, s) => n + ((payload.data[s] || []).length), 0)} 项`).join('<br>');
+    const hasCards = cats.some(c => c.key === 'cards');
     const ok = await TP.ui.dialog({
       title: '恢复文字备份？',
-      message: `将恢复：<br>${counts}<br><br>只覆盖所选分类，本机音乐和相册不会被清除；图片、头像与壁纸不会恢复。`,
+      message: `将恢复：<br>${counts}<br><br>只覆盖所选分类，本机音乐和相册不会被清除；图片、头像与壁纸不会恢复。${hasCards ? '<br><br>字卡和卡组只会恢复文字类与拍一拍，并统一进入公用字卡库，按原分组保留。' : ''}`,
       confirmText: '覆盖并恢复',
       danger: true
     });
@@ -229,8 +296,15 @@
       const stores = cats.flatMap(c => c.stores);
       for (const store of stores) await TP.db.clear(store);
       for (const store of stores) {
+        // Card/cardGroups get the public-library conversion below.
+        if (hasCards && (store === 'cards' || store === 'cardGroups')) continue;
         const rows = (payload.data[store] || []).map(row => cleanTextRow(row));
         if (rows.length) await TP.db.bulkPut(store, rows);
+      }
+      if (hasCards) {
+        const prepared = preparePublicCardImport(payload.data.cards || [], payload.data.cardGroups || []);
+        if (prepared.groups.length) await TP.db.bulkPut('cardGroups', prepared.groups);
+        if (prepared.cards.length) await TP.db.bulkPut('cards', prepared.cards);
       }
       if (cats.some(c => c.key === 'profile') && payload.data.settings) {
         const settings = stripText(payload.data.settings);
@@ -267,19 +341,32 @@
 
   TP.screens.backup = {
     async render() {
-      const [contacts, messages] = await Promise.all([TP.db.all('contacts'), TP.db.all('messages')]);
+      const [contacts, messages] = await Promise.all([
+        TP.db.count('contacts'),
+        TP.db.count('messages')
+      ]);
       return {
         html: `<div class="app-view">
           ${TP.ui.navbar('备份与恢复', { back: true })}
           <div class="screen-scroll">
             <section class="backup-hero">
               <div class="backup-art">${TP.icon('database', 34)}<i></i><i></i></div>
-              <span class="eyebrow">TEXT ONLY BACKUP</span>
-              <h2>只带走文字，不带走图片</h2>
-              <p>按分类选择要导出的内容。音乐、相册图片、角色头像、表情包图片和壁纸都不会写入备份。</p>
-              <p class="form-hint">备份模块 v6 · 文字分类备份</p>
+              <span class="eyebrow">TEXT & CARD BACKUP</span>
+              <h2>带走文字，也带走字卡分组</h2>
+              <p>按分类选择要导出的内容。字卡与卡组备份只包含文字类和拍一拍字卡，表情包、头像、emoji 与备注不会导出。</p>
+              <p class="form-hint">备份模块 v7 · 字卡导入公用库</p>
             </section>
             <div class="backup-actions">
+              <button class="backup-action-card" id="cardExportBtn">
+                <span class="backup-action-icon export">${TP.icon('cards', 22)}</span>
+                <span><strong>仅导出字卡与卡组</strong><small>文字类 / 拍一拍，保留原分组</small></span>
+                ${TP.icon('chevron-right', 18)}
+              </button>
+              <button class="backup-action-card" id="cardImportBtn">
+                <span class="backup-action-icon import">${TP.icon('upload', 22)}</span>
+                <span><strong>导入字卡与卡组</strong><small>统一进入公用字卡库，等待你手动复制分组</small></span>
+                ${TP.icon('chevron-right', 18)}
+              </button>
               <button class="backup-action-card" id="textExportBtn">
                 <span class="backup-action-icon export">${TP.icon('download', 22)}</span>
                 <span><strong>导出文字备份</strong><small>选择角色 / 字卡 / 聊天分类</small></span>
@@ -294,10 +381,11 @@
             <section class="info-card">
               <h3>${TP.icon('shield', 18)} 说明</h3>
               <ul class="info-list">
-                <li>备份只包含文字：角色资料、聊天文字、字卡文字、朋友圈、论坛、信件与设置。</li>
+                <li>字卡与卡组备份只包含文字类和拍一拍，保留原分组名称与分类。</li>
+                <li>导入字卡后会先进入公用字卡库，不会自动分配到角色库，可手动复制整组到目标字卡库。</li>
                 <li>不包含 MP3、照片、头像、表情包图片与壁纸；这些内容不会因导入被删除。</li>
                 <li>导入时只覆盖你勾选的分类，未勾选的分类保持本机原样。</li>
-                <li>当前共 ${contacts.length} 位角色、${messages.length} 条消息。</li>
+                <li>当前共 ${contacts} 位角色、${messages} 条消息。</li>
               </ul>
             </section>
             <div class="settings-bottom-space"></div>
@@ -309,6 +397,26 @@
       try { TP.announcement?.dismiss?.(); } catch (_) {}
       root.querySelector('#textExportBtn').addEventListener('click', openExportSheet);
       root.querySelector('#textImportBtn').addEventListener('click', openImportSheet);
+      root.querySelector('#cardExportBtn').addEventListener('click', async () => {
+        const cat = CATEGORIES.find(c => c.key === 'cards');
+        const payload = await buildCategoryPayload(cat);
+        downloadTextFile(JSON.stringify(payload, null, 2), `Tart字卡与卡组-${todayStamp()}.json`);
+        TP.ui.toast('字卡与卡组备份已导出', { type: 'success' });
+      });
+      root.querySelector('#cardImportBtn').addEventListener('click', () => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json,.txt,application/json,text/plain';
+        input.style.cssText = 'position:fixed;left:-9999px;opacity:0';
+        document.body.appendChild(input);
+        input.addEventListener('change', async () => {
+          const files = Array.from(input.files || []);
+          input.remove();
+          const cat = CATEGORIES.find(c => c.key === 'cards');
+          await importFiles(files, [cat]);
+        }, { once: true });
+        input.click();
+      });
     }
   };
 })();
