@@ -512,9 +512,10 @@
   }
 
   async function send(contact, payload, { respond = true } = {}) {
-    const locked = await isChatLocked(contact.id);
+    const userLock = await activeUserLock(contact.id);
+    const locked = userLock || await isChatLocked(contact.id);
     // User locks allow the user to keep sending; the role simply cannot reply.
-    if (locked && locked.lockedBy !== 'user') return { blocked: true, lock: locked };
+    if (locked && !userLock && locked.lockedBy !== 'user') return { blocked: true, lock: locked };
     const message = await createMessage(contact.id, {
       sender: 'user',
       type: payload.type || 'text',
@@ -536,8 +537,9 @@
   }
 
   async function sendSurvey(contact, questions, surveyMeta = {}) {
-    const locked = await isChatLocked(contact.id);
-    if (locked && locked.lockedBy !== 'user') return { blocked: true };
+    const userLock = await activeUserLock(contact.id);
+    const locked = userLock || await isChatLocked(contact.id);
+    if (locked && !userLock && locked.lockedBy !== 'user') return { blocked: true };
     const meta = {
       questions,
       surveyType: surveyMeta.surveyType || 'plain',
@@ -601,10 +603,18 @@
     return TP.db.get('locks', id);
   }
 
+  async function activeUserLock(contactId) {
+    const locks = await TP.db.all('locks').catch(() => []);
+    return locks.find(l => l.targetContactId === contactId && l.status === 'active' && l.lockedBy === 'user') || null;
+  }
+
   async function isChatLocked(contactId) {
     const locks = await TP.db.all('locks');
     const now = Date.now();
-    const active = locks.find(l => l.targetContactId === contactId && l.status === 'active');
+    // A user lock must win over any stale role lock: it is the lock that
+    // deliberately leaves the user able to send.
+    const active = locks.find(l => l.targetContactId === contactId && l.status === 'active' && l.lockedBy === 'user')
+      || locks.find(l => l.targetContactId === contactId && l.status === 'active');
     if (!active) return null;
     if (active.expiresAt && active.expiresAt <= now) {
       active.status = 'ended';
@@ -1620,7 +1630,11 @@
   function findRelevantLock(locks, contactId) {
     return locks
       .filter(l => l.targetContactId === contactId && (l.status === 'pending' || l.status === 'active'))
-      .sort((a, b) => (a.status === 'active' ? 1 : 0) - (b.status === 'active' ? 1 : 0))[0] || null;
+      .sort((a, b) => {
+        if (a.lockedBy === 'user' && b.lockedBy !== 'user') return -1;
+        if (b.lockedBy === 'user' && a.lockedBy !== 'user') return 1;
+        return (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1);
+      })[0] || null;
   }
 
   TP.screens.chat = {
@@ -2273,8 +2287,9 @@
       async function doSend() {
         const text = input.value.trim();
         if (!text || locked) return;
-        const activeLock = await isChatLocked(contact.id);
-        if (activeLock && activeLock.lockedBy !== 'user') {
+        const userLock = await activeUserLock(contact.id);
+        const activeLock = userLock || await isChatLocked(contact.id);
+        if (activeLock && !userLock && activeLock.lockedBy !== 'user') {
           locked = true;
           TP.ui.toast(`这段聊天已被${activeLock.requesterName || '对方'}锁定`, { type: 'error' });
           return;
