@@ -302,6 +302,11 @@
   }
 
   async function createRoleMessage(contact, payload) {
+    // A user lock blocks every normal role message, including delayed replies,
+    // proactive messages and sticker/emoji follow-ups. System unlock requests
+    // and paper notes use createMessage() and remain allowed.
+    const activeLock = await isChatLocked(contact.id).catch(() => null);
+    if (activeLock) return null;
     const message = {
       id: uid('m'),
       contactId: contact.id,
