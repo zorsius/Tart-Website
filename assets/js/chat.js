@@ -537,7 +537,7 @@
 
   async function sendSurvey(contact, questions, surveyMeta = {}) {
     const locked = await isChatLocked(contact.id);
-    if (locked) return { blocked: true };
+    if (locked && locked.lockedBy !== 'user') return { blocked: true };
     const meta = {
       questions,
       surveyType: surveyMeta.surveyType || 'plain',
@@ -2274,7 +2274,7 @@
         const text = input.value.trim();
         if (!text || locked) return;
         const activeLock = await isChatLocked(contact.id);
-        if (activeLock) {
+        if (activeLock && activeLock.lockedBy !== 'user') {
           locked = true;
           TP.ui.toast(`这段聊天已被${activeLock.requesterName || '对方'}锁定`, { type: 'error' });
           return;
@@ -2444,7 +2444,7 @@
       async function sendNudge() {
         if (locked) { TP.ui.toast('聊天已被锁定，暂时无法发送', { type: 'error' }); return; }
         const activeLock = await isChatLocked(contact.id);
-        if (activeLock) { TP.ui.toast(`这段聊天已被${activeLock.requesterName || '对方'}锁定`, { type: 'error' }); return; }
+        if (activeLock && activeLock.lockedBy !== 'user') { TP.ui.toast(`这段聊天已被${activeLock.requesterName || '对方'}锁定`, { type: 'error' }); return; }
         emitReplying(contact.id, true);
         try {
           emitTyping(contact.id, true);
