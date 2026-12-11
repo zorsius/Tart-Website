@@ -296,27 +296,26 @@
 
   async function generateRoleComments(contacts) {
     const [moments, cards] = await Promise.all([TP.db.all('moments'), TP.db.all('cards')]);
-    const recent = moments.sort((a, b) => b.createdAt - a.createdAt).slice(0, 12);
+    // Roles only comment on the user's moments. They never comment on another
+    // role's moment, and role-to-role friend relationships no longer exist.
+    const recent = moments
+      .filter(m => m.authorId === 'user' || m.authorType === 'user')
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 12);
     for (const moment of recent) {
-      if (moment.authorType !== 'contact') continue;
-      const author = contacts.find(c => c.id === moment.authorId);
-      if (!author) continue;
-      const friends = (author.roleFriends || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
-      for (const friend of friends) {
+      for (const contact of contacts) {
         if (Math.random() * 100 >= 30) continue;
-        if ((moment.comments || []).some(c => c.authorId === friend.id)) continue;
-        const card = TP.cardlib.pickFrom(cards, friend.id, ['text', 'note']);
+        if ((moment.comments || []).some(c => c.authorId === contact.id)) continue;
+        const card = TP.cardlib.pickFrom(cards, contact.id, ['text', 'note']);
         if (!card) continue;
         moment.comments = moment.comments || [];
-        moment.comments.push({ id: uid('mc'), authorId: friend.id, text: TP.cardlib.replyTextOf(card), createdAt: Date.now() });
+        moment.comments.push({
+          id: uid('mc'),
+          authorId: contact.id,
+          text: TP.cardlib.replyTextOf(card),
+          createdAt: Date.now()
+        });
         await TP.db.put('moments', moment);
-        if (Math.random() * 100 < 40) {
-          const replyCard = TP.cardlib.pickFrom(cards, author.id, ['text', 'note']);
-          if (replyCard) {
-            moment.comments.push({ id: uid('mc'), authorId: author.id, text: TP.cardlib.replyTextOf(replyCard), createdAt: Date.now() + 1 });
-            await TP.db.put('moments', moment);
-          }
-        }
       }
     }
   }

@@ -17,7 +17,6 @@
     lastAutoCheck: {},
     lastRoleCall: {},
     lastAvatarRequest: {},
-    lastRoleAdd: {},
     lastPickup: {},
     replying: {},
     busy: {},
@@ -489,9 +488,6 @@
       }
       if (Math.random() * 100 < clamp(b.avatarRequestChance ?? 5, 1, 10)) {
         await requestAvatarChange(contact.id);
-      }
-      if (Math.random() * 100 < clamp(b.addRoleChance ?? 10, 5, 35)) {
-        await requestRoleConnection(contact.id);
       }
       await maybeAutoPhoneCheck(contact);
     } catch (err) {
@@ -1242,10 +1238,7 @@
       const avatarBtn = message.meta?.roleAvatarRequest && !message.meta?.roleAvatarResolved
         ? `<button class="system-inline-btn" data-role-avatar-request="${escAttr(contact.id)}">${TP.icon('user', 13)} 帮 TA 选头像</button>`
         : '';
-      const addReq = message.meta?.roleAddRequest && !message.meta?.roleAddResolved
-        ? `<span class="system-inline-actions"><button class="system-inline-btn" data-role-add-approve="${escAttr(message.id)}">同意</button><button class="system-inline-btn ghost" data-role-add-decline="${escAttr(message.id)}">拒绝</button></span>`
-        : '';
-      return `<div class="system-line ${avatarBtn || addReq ? 'role-request-line' : ''}" data-mid="${escAttr(message.id)}"><span>${esc(message.text)}</span>${avatarBtn}${addReq}</div>`;
+      return `<div class="system-line ${avatarBtn ? 'role-request-line' : ''}" data-mid="${escAttr(message.id)}"><span>${esc(message.text)}</span>${avatarBtn}</div>`;
     }
     if (message.type === 'lock') {
       return lockCardHTML(message, locks);
@@ -1366,47 +1359,6 @@
       console.warn('Avatar request skipped:', err);
       return false;
     }
-  }
-
-  async function requestRoleConnection(contactId) {
-    const contact = await TP.db.get('contacts', contactId);
-    if (!contact) return false;
-    const now = Date.now();
-    if (now - (state.lastRoleAdd[contactId] || 0) < 6 * 60 * 60 * 1000) return false;
-    const contacts = await TP.db.all('contacts');
-    const friends = new Set(contact.roleFriends || []);
-    const candidates = contacts.filter(c => c.id !== contactId && !friends.has(c.id));
-    if (!candidates.length) return false;
-    const target = candidates[Math.floor(Math.random() * candidates.length)];
-    state.lastRoleAdd[contactId] = now;
-    await createMessage(contactId, {
-      sender: 'system',
-      type: 'event',
-      text: `${contact.name} 想添加「${target.name}」为角色好友。`,
-      meta: { roleAddRequest: true, fromId: contactId, toId: target.id, targetName: target.name }
-    });
-    return true;
-  }
-
-  async function resolveRoleAdd(messageId, approve) {
-    const message = await TP.db.get('messages', messageId);
-    if (!message || !message.meta?.roleAddRequest || message.meta.roleAddResolved) return false;
-    const { fromId, toId, targetName } = message.meta;
-    const [from, to] = await Promise.all([TP.db.get('contacts', fromId), TP.db.get('contacts', toId)]);
-    if (!from || !to) return false;
-    if (approve) {
-      from.roleFriends = Array.from(new Set([...(from.roleFriends || []), toId]));
-      to.roleFriends = Array.from(new Set([...(to.roleFriends || []), fromId]));
-      from.updatedAt = Date.now(); to.updatedAt = Date.now();
-      await TP.db.put('contacts', from);
-      await TP.db.put('contacts', to);
-    }
-    message.meta.roleAddResolved = approve ? 'approved' : 'declined';
-    message.text = approve
-      ? `你同意了${from.name}添加「${targetName}」为角色好友。他们现在可以在朋友圈互相评论。`
-      : `你拒绝了${from.name}添加「${targetName}」为角色好友的申请。`;
-    await TP.db.put('messages', message);
-    return true;
   }
 
   function openCallScreen(contact, video = false) {
@@ -1838,18 +1790,6 @@
           const request = mid ? await TP.db.get('messages', mid) : null;
           if (request) showAvatarPrompt(request);
           else openAvatarRequest({ fromRole: true });
-          return;
-        }
-        const roleAddApprove = e.target.closest('[data-role-add-approve]');
-        if (roleAddApprove) {
-          await TP.chatEngine.resolveRoleAdd(roleAddApprove.dataset.roleAddApprove, true);
-          TP.router.refresh();
-          return;
-        }
-        const roleAddDecline = e.target.closest('[data-role-add-decline]');
-        if (roleAddDecline) {
-          await TP.chatEngine.resolveRoleAdd(roleAddDecline.dataset.roleAddDecline, false);
-          TP.router.refresh();
           return;
         }
         const recallBtn = e.target.closest('[data-recall-expand]');
@@ -2720,7 +2660,6 @@
                 ${range('proactiveIntervalMax', '最长主动间隔', 60, 1440, 1, b.proactiveIntervalMax ?? 60, '分钟', '后台 tick 的最长判定间隔')}
               </div>
               ${range('letterChance', '角色主动寄信概率', 5, 35, 1, b.letterChance)}
-              ${range('addRoleChance', '添加另一位角色概率', 5, 35, 1, b.addRoleChance ?? 10, '%', '角色会向你申请添加另一位角色为好友')}
               ${range('rejectGroupChance', '拒绝加入群聊概率', 0, 10, 1, b.rejectGroupChance)}
             </section>
           </div>
@@ -2779,7 +2718,7 @@
           panes.forEach(p => p.classList.toggle('active', p.dataset.behaviorPane === btn.dataset.behaviorTab));
           card.querySelector('.sheet-body')?.scrollTo({ top: 0, behavior: 'smooth' });
         }));
-        const probabilityKeys = ['textChance', 'quoteChance', 'stickerChance', 'patChance', 'emojiWithTextChance', 'emojiAloneChance', 'recallChance', 'rejectGroupChance', 'letterChance', 'phoneCheckAuto', 'callVoiceChance', 'callVideoChance', 'rejectVoiceChance', 'rejectVideoChance', 'avatarRequestChance', 'remarkAgreeChance', 'chatPickupChance', 'readNoReplyChance', 'proactiveChance', 'proactiveIntervalMin', 'proactiveIntervalMax', 'addRoleChance'];
+        const probabilityKeys = ['textChance', 'quoteChance', 'stickerChance', 'patChance', 'emojiWithTextChance', 'emojiAloneChance', 'recallChance', 'rejectGroupChance', 'letterChance', 'phoneCheckAuto', 'callVoiceChance', 'callVideoChance', 'rejectVoiceChance', 'rejectVideoChance', 'avatarRequestChance', 'remarkAgreeChance', 'chatPickupChance', 'readNoReplyChance', 'proactiveChance', 'proactiveIntervalMin', 'proactiveIntervalMax'];
         const syncRange = (key) => {
           const inputEl = card.querySelector(`#beh_${key}`);
           const out = card.querySelector(`#out_${key}`);
@@ -2861,7 +2800,6 @@
             recallChance: clamp(num('recallChance'), 0, 20),
             rejectGroupChance: clamp(num('rejectGroupChance'), 0, 10),
             letterChance: clamp(num('letterChance'), 5, 35),
-            addRoleChance: clamp(num('addRoleChance'), 5, 35),
             callVoiceChance: clamp(num('callVoiceChance'), 10, 20),
             callVideoChance: clamp(num('callVideoChance'), 10, 20),
             rejectVoiceChance: clamp(num('rejectVoiceChance'), 5, 10),
@@ -3258,7 +3196,6 @@
     requestUserLockUnlock,
     resolveUserLockUnlock,
     sendUserLockNote,
-    resolveRoleAdd,
     isChatLocked,
     proactive,
     requestAvatarChange,
