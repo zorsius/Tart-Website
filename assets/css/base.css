@@ -1537,6 +1537,8 @@ html[data-status-style="uniform"] .home-dock-hint {
 .alipay-tx-copy strong { font-size: 10px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .alipay-tx-copy small { font-size: 8px; color: var(--text-3); }
 .alipay-tx b { font-size: 11px; white-space: nowrap; }
+.delivery-count { margin-left: 7px; color: var(--text-3); font-size: 8px; font-weight: 400; }
+.delivery-run-btn { white-space: nowrap; min-width: 84px; font-size: 8.5px; }
 .delivery-event-dot { width: 7px; height: 7px; border-radius: 50%; background: #d9852f; flex: none; }
 .delivery-event-row { align-items: flex-start; }
 .delivery-event-row .money-row-main strong { font-weight: 400; line-height: 1.55; }
