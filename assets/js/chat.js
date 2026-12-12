@@ -1719,7 +1719,7 @@
         : '';
       const themeFlags = bubbleThemeFlags(contact.bubbleCss);
       const ios6 = TP.settings.chatSkin === 'ios6';
-      const html = `<div class="app-view chat-view hb-chat-page chat-skin-${ios6 ? 'ios6' : 'default'} ${contact.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${locked ? 'chat-locked' : ''}" ${customBg} ${themeFlags}>
+      const html = `<div class="app-view chat-view hb-chat-page chat-skin-${ios6 ? 'ios6' : 'default'} ${contact.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${contactBg ? 'has-chat-bg' : ''} ${locked ? 'chat-locked' : ''}" ${customBg} ${themeFlags}>
         ${customBubbleStyle}
         <header class="chat-navbar tart-glass">
           <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回"><span class="chat-back-label">Messages</span>${TP.icon('chevron-left', 27)}</button></div>
