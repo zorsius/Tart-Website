@@ -68,6 +68,9 @@
     mail: { name: 'Tart信箱', route: 'mail', icon: 'mail-open', c1: '#f3b96d', c2: '#c87539', category: '社交', desc: '写一封慢一点的信，等一封有温度的回信。' },
     music: { name: 'Tart音乐', route: 'music', icon: 'music-note', c1: '#f08a9e', c2: '#c94763', category: '生活', desc: '把本地音乐装进口袋，也把片刻安静留给自己。' },
     whitenoise: { name: '白噪音', route: 'whitenoise', icon: 'headphones', c1: '#9fc6d8', c2: '#4d7c96', category: '生活', desc: '导入本地 MP3 白噪音，可定时关闭并显示在音乐悬浮栏。' },
+    delivery: { name: '袋鼠外卖', route: 'delivery', icon: 'delivery', c1: '#f5c15c', c2: '#d9852f', category: '生活', desc: '让角色去跑外卖赚取收益，第二天领取。' },
+    wallet: { name: '钱包', route: 'wallet', icon: 'wallet', c1: '#e8c66b', c2: '#a9772f', category: '生活', desc: '查看私房钱、外卖收益和转账余额。' },
+    shop: { name: '商店', route: 'shop', icon: 'store', c1: '#b6a5e8', c2: '#7059b0', category: '生活', desc: '用钱包里的钱购买商品，也可以自定义商品。' },
     photos: { name: '相册', route: 'photos', icon: 'photos', c1: '#72c8bd', c2: '#3c7d9a', category: '生活', desc: '收藏画面，也收藏画面里的那天。' },
     divination: { name: '心灵求索', route: 'divination', icon: 'moon-stars', c1: '#a38bf0', c2: '#6354a9', category: '灵感', desc: '塔罗与雷诺曼，给心里那个没有说出口的问题一点回声。' },
     calendar: { name: '日历', route: 'calendar', icon: 'calendar', c1: '#f0b8c8', c2: '#b56d8a', category: '生活', desc: '选择在一起的日子，倒数日会自动计算每天的天数。' },
@@ -207,7 +210,8 @@
     if (!Array.isArray(TP.settings.installedApps)) {
       // Keep existing apps installed, but make the new white-noise app an
       // explicit App Store install.
-      TP.settings.installedApps = Object.keys(TP.apps).filter(key => key !== 'whitenoise');
+      TP.settings.installedApps = Object.keys(TP.apps)
+        .filter(key => !['whitenoise', 'delivery', 'wallet', 'shop'].includes(key));
       await TP.db.setMeta('settings', TP.settings);
     }
     if (TP.settings.homeOrder && !Array.isArray(TP.settings.homeOrder)) TP.settings.homeOrder = null;

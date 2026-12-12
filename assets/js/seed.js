@@ -20,6 +20,8 @@
     recallChance: 7,
     rejectGroupChance: 5,
     letterChance: 15,
+    giftChance: 20,
+    transferChance: 20,
     callVoiceChance: 15,
     callVideoChance: 15,
     rejectVoiceChance: 8,

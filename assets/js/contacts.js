@@ -34,7 +34,7 @@
       // a major cause of iPhone WebKit memory kills.
       await Promise.all(allChats.map(async chat => {
         chat._last = await TP.db.latestMessage(chat.id).catch(() => null);
-        chat._unread = 0;
+        chat._unread = Math.max(0, Number(chat.unreadCount) || 0);
       }));
       const sortedChats = allChats.slice().sort((a, b) =>
         (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) ||

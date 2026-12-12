@@ -86,6 +86,20 @@
   /* ============================================================
      Moments — embedded in Contacts
      ============================================================ */
+  function refreshMomentsKeepScroll() {
+    const feed = document.querySelector('.moments-feed');
+    const scroller = feed?.closest('.screen-scroll, .contacts-scroll') || document.querySelector('.screen-scroll, .contacts-scroll');
+    const top = scroller?.scrollTop || 0;
+    TP.router.refresh();
+    const restore = () => {
+      const nextFeed = document.querySelector('.moments-feed');
+      const next = nextFeed?.closest('.screen-scroll, .contacts-scroll') || document.querySelector('.screen-scroll, .contacts-scroll');
+      if (next) next.scrollTop = top;
+    };
+    requestAnimationFrame(() => requestAnimationFrame(restore));
+    setTimeout(restore, 120);
+  }
+
   const momentsTab = {
     async render(params = {}) {
       const [contacts, allMoments, savedCover] = await Promise.all([TP.db.all('contacts'), TP.db.all('moments'), TP.db.getMeta('momentsCover', null)]);
@@ -158,7 +172,7 @@
           if (moment.likes.includes('user')) moment.likes = moment.likes.filter(x => x !== 'user');
           else moment.likes.push('user');
           await TP.db.put('moments', moment);
-          TP.router.refresh();
+          refreshMomentsKeepScroll();
         });
       });
       root.querySelectorAll('[data-moment-comment]').forEach(btn => btn.addEventListener('click', () => openMomentComments(btn.dataset.momentComment, contacts)));
@@ -178,13 +192,13 @@
             moment.likes = moment.likes || [];
             if (!moment.likes.includes('user')) moment.likes.push('user');
             await TP.db.put('moments', moment);
-            TP.router.refresh();
+            refreshMomentsKeepScroll();
           }
           if (value === 'delete') {
             const ok = await TP.ui.dialog({ title: '删除这条朋友圈？', message: '删除后不可恢复。', confirmText: '删除', danger: true });
             if (!ok) return;
             await TP.db.remove('moments', moment.id);
-            TP.router.refresh();
+            refreshMomentsKeepScroll();
           }
         });
       });
@@ -399,7 +413,7 @@
         await TP.db.put('moments', moment);
         handle.close();
         TP.ui.toast('评论已发送', { type: 'success' });
-        TP.router.refresh();
+        refreshMomentsKeepScroll();
       });
     });
   }
@@ -857,6 +871,7 @@
         ].map(([key, label, value]) => `<label class="tw-range-row"><span>${label}</span><input type="range" id="${key}" min="5" max="50" step="1" value="${clamp(Number(value), 5, 50)}"><b>${clamp(Number(value), 5, 50)}%</b></label>`).join('')}
         <label class="field"><span>最短发布间隔</span><div class="behavior-range"><div class="behavior-range-top"><span><strong>后台 tick 最短间隔</strong><small>30–60 分钟</small></span><output id="forumMinOut">${intervalMin} 分钟</output></div><input type="range" id="forumMinInput" min="30" max="60" step="1" value="${intervalMin}" style="--progress:${((intervalMin - 30) / 30) * 100}%"></div></label>
         <label class="field"><span>最长发布间隔</span><div class="behavior-range"><div class="behavior-range-top"><span><strong>后台 tick 最长间隔</strong><small>60–1440 分钟</small></span><output id="forumMaxOut">${intervalMax} 分钟</output></div><input type="range" id="forumMaxInput" min="60" max="1440" step="1" value="${intervalMax}" style="--progress:${((intervalMax - 60) / 1380) * 100}%"></div></label>
+        <label class="check-row"><input type="checkbox" id="forumRoleUserOnly" ${TP.settings.roleRepostUserOnly ? 'checked' : ''}><span><strong>角色仅会转发用户所发布的内容</strong><small>开启后，角色不会转发其他角色或网友的动态。</small></span></label>
         <p class="form-hint">${TP.icon('sparkles', 14)} 角色发言概率在各自论坛主页调整。</p>
       </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="saveForumSettings">保存设置</button>`
@@ -890,6 +905,7 @@
         forumNetizenChance: Number(range.value),
         forumNetizenLikeChance: Number(handle.card.querySelector('#forumNetizenLikeChance').value),
         forumNetizenCommentChance: Number(handle.card.querySelector('#forumNetizenCommentChance').value),
+        roleRepostUserOnly: handle.card.querySelector('#forumRoleUserOnly').checked,
         forumIntervalMin: min,
         forumIntervalMax: max
       });
@@ -1125,23 +1141,35 @@
         if (!target.bookmarkedBy.includes(actor.id)) { target.bookmarkedBy.push(actor.id); postChanged = true; count++; }
       }
       // repost（网友不支持转发；角色转发时从字卡库随机取一句评语）
+      let repostTarget = target;
       const repostChance = isNet ? 0 : actionChance(actorData, 'forumRepostChance', false);
       if (Math.random() * 100 < repostChance) {
-        target.repostedBy = Array.isArray(target.repostedBy) ? target.repostedBy : [];
-        if (!target.repostedBy.includes(actor.id)) {
-          target.repostedBy.push(actor.id); target.reposts = (target.reposts || 0) + 1; postChanged = true; count++;
-          if (actor.type === 'contact' && !target.repostOf) {
-            const card = TP.cardlib.pickFrom(cards, actor.id, ['text', 'note']);
-            const source = resolvePostAuthor(target, contacts, netizens);
-            if (card) {
-              await TP.db.put('weibo', {
-                id: uid('wb'), authorType: 'contact', authorId: actor.id,
-                text: TP.cardlib.replyTextOf(card), images: [],
-                repostOf: target.id, repostName: forumName(source), repostHandle: twitterHandle(source),
-                repostText: target.text || '', createdAt: Date.now(),
-                reposts: 0, commentCount: 0, comments: [], likes: 0,
-                likedBy: [], bookmarkedBy: [], repostedBy: [], liked: false
-              });
+        // The toggle only constrains role reposts, not likes/comments/follows.
+        if (actor.type === 'contact' && TP.settings.roleRepostUserOnly) {
+          const userPosts = recent.filter(p => p.authorId === 'user' || p.authorType === 'user');
+          if (!userPosts.length) {
+            repostTarget = null;
+          } else {
+            repostTarget = userPosts[Math.floor(Math.random() * userPosts.length)];
+          }
+        }
+        if (repostTarget) {
+          repostTarget.repostedBy = Array.isArray(repostTarget.repostedBy) ? repostTarget.repostedBy : [];
+          if (!repostTarget.repostedBy.includes(actor.id)) {
+            repostTarget.repostedBy.push(actor.id); repostTarget.reposts = (repostTarget.reposts || 0) + 1; postChanged = true; count++;
+            if (actor.type === 'contact' && !repostTarget.repostOf) {
+              const card = TP.cardlib.pickFrom(cards, actor.id, ['text', 'note']);
+              const source = resolvePostAuthor(repostTarget, contacts, netizens);
+              if (card) {
+                await TP.db.put('weibo', {
+                  id: uid('wb'), authorType: 'contact', authorId: actor.id,
+                  text: TP.cardlib.replyTextOf(card), images: [],
+                  repostOf: repostTarget.id, repostName: forumName(source), repostHandle: twitterHandle(source),
+                  repostText: repostTarget.text || '', createdAt: Date.now(),
+                  reposts: 0, commentCount: 0, comments: [], likes: 0,
+                  likedBy: [], bookmarkedBy: [], repostedBy: [], liked: false
+                });
+              }
             }
           }
         }
@@ -1170,7 +1198,10 @@
           count++;
         }
       }
-      if (postChanged) touched.set(target.id, target);
+      if (postChanged) {
+        touched.set(target.id, target);
+        if (repostTarget && repostTarget !== target) touched.set(repostTarget.id, repostTarget);
+      }
     }
     for (const post of touched.values()) await TP.db.put('weibo', post);
     return { count, reason: count ? '' : (netizens.length && !configured ? '网友互动由 AI 控制，请先在「设置 → AI 设置」中填写 API 密钥' : '这次没有人产生新的互动') };

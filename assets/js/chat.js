@@ -33,6 +33,20 @@
   function isActiveChat(contactId) {
     return TP.router.current && TP.router.current.name === 'chat' && TP.router.current.params && TP.router.current.params.id === contactId && !document.hidden;
   }
+  async function bumpUnread(contactId) {
+    const contact = await TP.db.get('contacts', contactId).catch(() => null);
+    if (!contact) return;
+    contact.unreadCount = Math.max(0, Number(contact.unreadCount) || 0) + 1;
+    await TP.db.put('contacts', contact).catch(() => {});
+  }
+
+  async function clearUnread(contactId) {
+    const contact = await TP.db.get('contacts', contactId).catch(() => null);
+    if (!contact || !contact.unreadCount) return;
+    contact.unreadCount = 0;
+    await TP.db.put('contacts', contact).catch(() => {});
+  }
+
   function emitMessage(message) {
     window.dispatchEvent(new CustomEvent('tp:chat-message', { detail: message }));
   }
@@ -321,6 +335,7 @@
       read: isActiveChat(contact.id)
     };
     await TP.db.put('messages', message);
+    if (!message.read) await bumpUnread(contact.id);
     await touchContact(contact.id);
     emitMessage(message);
     if (TP.notify) TP.notify.onRoleMessage(contact, message);
@@ -794,9 +809,12 @@
       resultEl.hidden = false;
       resultEl.innerHTML = `<strong>${title}</strong><span>这次一共收缴 ¥${seized.toLocaleString()}${seized === 0 ? '（没有找到私房钱）' : ''}</span>`;
       timerEl.textContent = '0';
+      if (seized > 0 && TP.money) {
+        await TP.money.addMoney(seized, `收缴私房钱 · ${displayName(contact)}`, { source: 'confiscate', contactId: contact.id }).catch(() => {});
+      }
       await createMessage(contact.id, {
         sender: 'system', type: 'event',
-        text: seized ? `【出气玩法】你收缴了${displayName(contact)}的私房钱 ¥${seized.toLocaleString()}。` : `【出气玩法】这次没有找到${displayName(contact)}的私房钱。`,
+        text: seized ? `【出气玩法】你收缴了${displayName(contact)}的私房钱 ¥${seized.toLocaleString()}，已存入钱包。` : `【出气玩法】这次没有找到${displayName(contact)}的私房钱。`,
         meta: { confiscateGame: true, amount: seized }
       }).catch(() => {});
       setTimeout(() => { try { handle.close(); } catch (_) {} }, 1600);
@@ -1100,6 +1118,8 @@
     if (message.type === 'image') return '[图片]';
     if (message.type === 'sticker') return message.stickerEmoji || '[表情包]';
     if (message.type === 'survey') return '[问卷调查]';
+    if (message.type === 'transfer') return '[转账]';
+    if (message.type === 'redpacket') return '[红包]';
     if (message.type === 'emoji') return message.text || '[emoji]';
     if (message.type === 'pat') return message.text || '[拍一拍]';
     if (message.type === 'listen') return '[一起听邀请]';
@@ -1256,7 +1276,14 @@
     const avatarEntity = mine ? TP.settings.user : contact;
     const quote = quoteHTML(message.quote);
     let body;
-    if (message.type === 'image' && message.imageUrl) {
+    if (message.type === 'transfer') {
+      const transfer = message.meta?.transfer || {};
+      const statusText = transfer.status === 'accepted' ? '已收下' : transfer.status === 'returned' ? '已退还' : '等待对方确认';
+      body = `<div class="bubble bubble-transfer"><div class="transfer-icon">${TP.icon('wallet', 20)}</div><div class="transfer-copy"><strong>${TP.money?.money?.(transfer.amount) || `¥${transfer.amount || 0}`}</strong><small>${esc(statusText)}${transfer.note ? ` · ${esc(transfer.note)}` : ''}</small></div></div>`;
+    } else if (message.type === 'redpacket') {
+      const packet = message.meta?.redpacket || {};
+      body = `<div class="bubble bubble-redpacket"><div class="transfer-icon">${TP.icon('gift', 20)}</div><div class="transfer-copy"><strong>${packet.type === 'exclusive' ? '专属红包' : '手气红包'}</strong><small>${esc(packet.opened ? '已领取' : '点击查看')} · ${TP.money?.money?.(packet.total) || ''}</small></div></div>`;
+    } else if (message.type === 'image' && message.imageUrl) {
       body = `<div class="bubble bubble-media"><img class="chat-image-img" src="${escAttr(message.imageUrl)}" alt="聊天图片" loading="lazy"><div class="bubble-caption">${esc(message.text || '')}</div>${quote}</div>`;
     } else if (message.type === 'sticker') {
       body = `<div class="bubble bubble-sticker">${message.stickerUrl ? `<img src="${escAttr(message.stickerUrl)}" alt="贴纸" loading="lazy" decoding="async">` : `<span>${esc(message.stickerEmoji || '🫧')}</span>`}</div>`;
@@ -1716,6 +1743,7 @@
               <button data-plus-action="nudge"><span class="plus-icon">${TP.icon('message', 23)}</span>让 TA 发一条</button>
               <button data-plus-action="pat"><span class="plus-icon">${TP.icon('hand', 23)}</span>拍一拍</button>
               <button data-plus-action="survey"><span class="plus-icon">${TP.icon('survey', 23)}</span>问卷调查</button>
+              <button data-plus-action="transfer"><span class="plus-icon">${TP.icon('wallet', 23)}</span>转账</button>
               <button data-plus-action="phone"><span class="plus-icon">${TP.icon('shield', 23)}</span>查手机</button>
               <button data-plus-action="avatar"><span class="plus-icon">${TP.icon('user', 23)}</span>换头像</button>
               <button data-plus-action="remark"><span class="plus-icon">${TP.icon('pen', 23)}</span>改备注</button>
@@ -1838,6 +1866,7 @@
         unread.forEach(m => { m.read = true; });
         await TP.db.bulkPut('messages', unread).catch(() => {});
       }
+      await clearUnread(contact.id);
 
       const getLocks = () => TP.db.all('locks');
       const loadEarlierBtn = root.querySelector('#chatLoadEarlier');
@@ -2384,6 +2413,7 @@
           if (action === 'nudge') sendNudge();
           if (action === 'pat') openPatPicker();
           if (action === 'survey') openSurvey();
+          if (action === 'transfer') openTransfer();
           if (action === 'phone') runPhoneCheckFromUI();
           if (action === 'avatar') openAvatarRequest();
           if (action === 'remark') openRemarkRequest();
@@ -2660,6 +2690,8 @@
                 ${range('proactiveIntervalMax', '最长主动间隔', 60, 1440, 1, b.proactiveIntervalMax ?? 60, '分钟', '后台 tick 的最长判定间隔')}
               </div>
               ${range('letterChance', '角色主动寄信概率', 5, 35, 1, b.letterChance)}
+              ${range('giftChance', '角色主动送礼物概率', 10, 50, 1, b.giftChance ?? 20, '%', '从商店随机买一份礼物，5 小时送达')}
+              ${range('transferChance', '角色主动转账概率', 10, 50, 1, b.transferChance ?? 20, '%', '随机转账 10～10000 元')}
               ${range('rejectGroupChance', '拒绝加入群聊概率', 0, 10, 1, b.rejectGroupChance)}
             </section>
           </div>
@@ -2718,7 +2750,7 @@
           panes.forEach(p => p.classList.toggle('active', p.dataset.behaviorPane === btn.dataset.behaviorTab));
           card.querySelector('.sheet-body')?.scrollTo({ top: 0, behavior: 'smooth' });
         }));
-        const probabilityKeys = ['textChance', 'quoteChance', 'stickerChance', 'patChance', 'emojiWithTextChance', 'emojiAloneChance', 'recallChance', 'rejectGroupChance', 'letterChance', 'phoneCheckAuto', 'callVoiceChance', 'callVideoChance', 'rejectVoiceChance', 'rejectVideoChance', 'avatarRequestChance', 'remarkAgreeChance', 'chatPickupChance', 'readNoReplyChance', 'proactiveChance', 'proactiveIntervalMin', 'proactiveIntervalMax'];
+        const probabilityKeys = ['textChance', 'quoteChance', 'stickerChance', 'patChance', 'emojiWithTextChance', 'emojiAloneChance', 'recallChance', 'rejectGroupChance', 'letterChance', 'giftChance', 'transferChance', 'phoneCheckAuto', 'callVoiceChance', 'callVideoChance', 'rejectVoiceChance', 'rejectVideoChance', 'avatarRequestChance', 'remarkAgreeChance', 'chatPickupChance', 'readNoReplyChance', 'proactiveChance', 'proactiveIntervalMin', 'proactiveIntervalMax'];
         const syncRange = (key) => {
           const inputEl = card.querySelector(`#beh_${key}`);
           const out = card.querySelector(`#out_${key}`);
@@ -2800,6 +2832,8 @@
             recallChance: clamp(num('recallChance'), 0, 20),
             rejectGroupChance: clamp(num('rejectGroupChance'), 0, 10),
             letterChance: clamp(num('letterChance'), 5, 35),
+            giftChance: clamp(num('giftChance'), 10, 50),
+            transferChance: clamp(num('transferChance'), 10, 50),
             callVoiceChance: clamp(num('callVoiceChance'), 10, 20),
             callVideoChance: clamp(num('callVideoChance'), 10, 20),
             rejectVoiceChance: clamp(num('rejectVoiceChance'), 5, 10),
@@ -3003,6 +3037,50 @@
             if (result && result.blocked) TP.ui.toast('聊天已被锁定，暂时无法发送', { type: 'error' });
             scrollToBottom('smooth');
           });
+        });
+      }
+
+      /* ---- transfer ---- */
+      function openTransfer() {
+        if (!TP.money) { TP.ui.toast('钱包尚未加载', { type: 'error' }); return; }
+        const handle = TP.ui.sheet({
+          title: '转账',
+          subtitle: `从钱包转给 ${displayName(contact)}。对方有 50% 概率收下，也可能退还。`,
+          body: `<div class="form-stack">
+            <label class="field"><span>金额（元）</span><input id="transferAmount" type="number" inputmode="numeric" min="1" max="999999" placeholder="输入金额"></label>
+            <label class="field"><span>备注</span><input id="transferNote" maxlength="40" placeholder="可选"></label>
+          </div>`,
+          footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="sendTransfer">确认转账</button>`
+        });
+        handle.card.querySelector('#sendTransfer').addEventListener('click', async () => {
+          const amount = Math.round(Number(handle.card.querySelector('#transferAmount').value));
+          const note = handle.card.querySelector('#transferNote').value.trim();
+          if (!amount || amount < 1) { TP.ui.toast('请输入正确金额', { type: 'error' }); return; }
+          const spend = await TP.money.spendMoney(amount, `转账给 ${displayName(contact)}`);
+          if (!spend.ok) { TP.ui.toast(spend.reason || '余额不足', { type: 'error' }); return; }
+          const message = await TP.chatEngine.send(contact, {
+            type: 'transfer', text: '转账',
+            meta: { transfer: { amount, note, status: 'pending', from: 'user', to: contact.id } }
+          }, { respond: false });
+          if (!message || message.blocked) {
+            await TP.money.refundMoney(amount, '转账未发出退回');
+            TP.ui.toast('聊天已被锁定，转账未发出', { type: 'error' });
+            return;
+          }
+          handle.close();
+          const delay = 1200 + Math.random() * 1000;
+          setTimeout(async () => {
+            const fresh = await TP.db.get('messages', message.id).catch(() => null);
+            if (!fresh) { await TP.money.refundMoney(amount, '转账未送达退回'); return; }
+            const accepted = Math.random() < 0.5;
+            fresh.meta = { ...(fresh.meta || {}), transfer: { ...(fresh.meta?.transfer || {}), status: accepted ? 'accepted' : 'returned' } };
+            await TP.db.put('messages', fresh);
+            if (!accepted) await TP.money.refundMoney(amount, `退还转账 · ${displayName(contact)}`);
+            window.dispatchEvent(new CustomEvent('tp:chat-message-updated', { detail: fresh }));
+            await TP.chatEngine.addSystem(contact.id,
+              accepted ? `${displayName(contact)} 收下了你的转账 ¥${amount.toLocaleString()}。` : `${displayName(contact)} 退还了你的转账 ¥${amount.toLocaleString()}。`
+            ).catch(() => {});
+          }, delay);
         });
       }
 

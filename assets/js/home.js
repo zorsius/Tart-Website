@@ -18,12 +18,16 @@
     return Math.max(1, Math.floor((todayMid - startMid) / 86400000) + 1);
   }
 
+  let homeUnreadCount = 0;
+
   function appCell(key, index = 0, dock = false) {
     const app = TP.apps[key];
     if (!app || !TP.installed.isInstalled(key)) return '';
+    const badge = key === 'contacts' && homeUnreadCount
+      ? `<i class="app-unread-badge">${homeUnreadCount > 99 ? '99+' : homeUnreadCount}</i>` : '';
     return `<div class="spring-app ${dock ? 'dock-app' : ''}" data-home-key="${key}" style="--app-index:${index}">
       <button class="spring-app-launch" data-open-app="${key}" aria-label="打开${escAttr(app.name)}">
-        <span class="spring-icon-wrap">${TP.ui.appIconHTML(app, dock ? 54 : 64)}</span>
+        <span class="spring-icon-wrap">${TP.ui.appIconHTML(app, dock ? 54 : 64)}${badge}</span>
         <span class="spring-label">${esc(app.name)}</span>
       </button>
     </div>`;
@@ -78,12 +82,15 @@
   TP.screens.home = {
     status: 'dark',
     async render() {
-      const [letters, contacts, photo] = await Promise.all([
+      const [letters, contacts, groups, photo] = await Promise.all([
         TP.db.all('letters'),
         TP.db.all('contacts'),
+        TP.db.all('groups').catch(() => []),
         TP.db.latestPhoto().catch(() => null)
       ]);
-      const unreadMessages = 0;
+      const unreadMessages = [...contacts, ...groups]
+        .reduce((sum, chat) => sum + Math.max(0, Number(chat.unreadCount) || 0), 0);
+      homeUnreadCount = unreadMessages;
       const unreadLetters = letters.filter(l => l.direction === 'in' && !l.read).length;
       const latestPhoto = photo;
       const user = TP.settings.user;

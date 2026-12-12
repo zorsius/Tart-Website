@@ -19,6 +19,20 @@
     return TP.util.chatTime ? TP.util.chatTime(ts) : TP.util.formatTime(ts);
   }
 
+  function redpacketHTML(message) {
+    const packet = message.meta?.redpacket || {};
+    const claims = Array.isArray(packet.claims) ? packet.claims : [];
+    const label = packet.type === 'exclusive' ? '专属红包' : '手气红包';
+    const target = packet.targetName ? ` · 给 ${packet.targetName}` : '';
+    const remaining = Number(packet.total || 0) - claims.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+    return `<div class="bubble bubble-redpacket">
+      <div class="transfer-icon">${TP.icon('gift', 20)}</div>
+      <div class="transfer-copy"><strong>${esc(label)}${esc(target)}</strong>
+        <small>${packet.done ? '已抢完' : `剩余 ${TP.money?.money?.(Math.max(0, remaining)) || ''}`} · 共 ${TP.money?.money?.(packet.total) || ''}</small></div>
+      ${claims.length ? `<div class="redpacket-claims">${claims.map(c => `<span>${esc(c.name)} ${TP.money?.money?.(c.amount) || ''}</span>`).join('')}</div>` : ''}
+    </div>`;
+  }
+
   function surveyHTML(message) {
     const meta = message.meta || {};
     const options = Array.isArray(meta.options) ? meta.options : [];
@@ -92,6 +106,8 @@
       bubble = `<div class="bubble bubble-pat">${TP.icon('hand', 15)} ${esc(message.text || '轻轻拍了拍你')}</div>`;
     } else if (message.type === 'survey') {
       bubble = surveyHTML(message);
+    } else if (message.type === 'redpacket') {
+      bubble = redpacketHTML(message);
     } else {
       const translated = !mine && message.meta?.translation
         ? `<div class="bubble-translation"><span>译</span><p>${esc(message.meta.translation)}</p></div>`
@@ -119,6 +135,14 @@
       createdAt: Date.now(), read: payload.read !== undefined ? payload.read : true
     };
     await TP.db.put('messages', message);
+    const activeGroup = TP.router.current?.name === 'groupChat' && TP.router.current?.params?.id === group.id && !document.hidden;
+    if (message.sender === 'role' && !message.read && !activeGroup) {
+      const freshGroup = await TP.db.get('groups', group.id).catch(() => null);
+      if (freshGroup) {
+        freshGroup.unreadCount = Math.max(0, Number(freshGroup.unreadCount) || 0) + 1;
+        await TP.db.put('groups', freshGroup).catch(() => {});
+      }
+    }
     return message;
   }
 
@@ -481,6 +505,68 @@
     });
   }
 
+  async function openGroupRedPacket(group, members, onSent) {
+    if (!TP.money) { TP.ui.toast('钱包尚未加载', { type: 'error' }); return; }
+    if (!members.length) { TP.ui.toast('群里还没有成员', { type: 'error' }); return; }
+    const wallet = await TP.money.getWallet();
+    const handle = TP.ui.sheet({
+      title: '群聊红包',
+      subtitle: `钱包余额 ${TP.money.money(wallet.balance)}`,
+      body: `<div class="form-stack">
+        <label class="field"><span>红包类型</span><select id="redPacketType">
+          <option value="lucky">抢手气红包</option><option value="exclusive">专属红包</option>
+        </select></label>
+        <label class="field"><span>总金额（元）</span><input id="redPacketAmount" type="number" min="1" max="999999" placeholder="输入金额"></label>
+        <label class="field" id="redPacketTargetWrap" hidden><span>专属给谁</span><select id="redPacketTarget">${members.map(m => `<option value="${escAttr(m.id)}">${esc(m.userRemark || m.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>备注</span><input id="redPacketNote" maxlength="30" placeholder="恭喜发财"></label>
+      </div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="sendRedPacket">发红包</button>`
+    });
+    const typeSel = handle.card.querySelector('#redPacketType');
+    typeSel.addEventListener('change', () => { handle.card.querySelector('#redPacketTargetWrap').hidden = typeSel.value !== 'exclusive'; });
+    handle.card.querySelector('#sendRedPacket').addEventListener('click', async () => {
+      const amount = Math.round(Number(handle.card.querySelector('#redPacketAmount').value));
+      if (!amount || amount < 1) { TP.ui.toast('请输入正确金额', { type: 'error' }); return; }
+      const type = typeSel.value;
+      const targetId = type === 'exclusive' ? handle.card.querySelector('#redPacketTarget').value : null;
+      const target = members.find(m => m.id === targetId);
+      const spend = await TP.money.spendMoney(amount, `群红包 · ${group.name}`, { source: 'redpacket' });
+      if (!spend.ok) { TP.ui.toast(spend.reason || '余额不足', { type: 'error' }); return; }
+      const message = await putGroupMessage(group, {
+        sender: 'user', type: 'redpacket', text: '红包', read: true,
+        meta: { redpacket: { total: amount, type, targetId, targetName: target ? (target.userRemark || target.name) : '', note: handle.card.querySelector('#redPacketNote').value.trim(), claims: [], done: false } }
+      });
+      handle.close();
+      if (onSent) onSent(message);
+      const recipients = type === 'exclusive' ? [target].filter(Boolean) : members.slice();
+      let remaining = amount;
+      let index = 0;
+      const claimNext = async () => {
+        if (index >= recipients.length || remaining <= 0) {
+          const fresh = await TP.db.get('messages', message.id);
+          if (fresh) {
+            fresh.meta.redpacket.done = true;
+            await TP.db.put('messages', fresh);
+            window.dispatchEvent(new CustomEvent('tp:group-message-updated', { detail: fresh }));
+          }
+          return;
+        }
+        const member = recipients[index++];
+        const share = type === 'exclusive' ? remaining : TP.util.randomInt(1, Math.max(1, remaining));
+        remaining -= share;
+        const fresh = await TP.db.get('messages', message.id);
+        if (fresh?.meta?.redpacket) {
+          fresh.meta.redpacket.claims = [...(fresh.meta.redpacket.claims || []), { memberId: member.id, name: member.userRemark || member.name, amount: share, at: Date.now() }];
+          if (!remaining || index >= recipients.length) fresh.meta.redpacket.done = true;
+          await TP.db.put('messages', fresh);
+          window.dispatchEvent(new CustomEvent('tp:group-message-updated', { detail: fresh }));
+        }
+        if (remaining > 0 && index < recipients.length) setTimeout(claimNext, 700 + Math.random() * 700);
+      };
+      setTimeout(claimNext, 900);
+    });
+  }
+
   async function openGroupSurvey(group, members, onDone) {
     if (!members.length) { TP.ui.toast('群里还没有成员', { type: 'error' }); return; }
     const handle = TP.ui.sheet({
@@ -791,6 +877,7 @@
               <button data-group-plus="nudge"><span class="plus-icon">${TP.icon('message', 23)}</span>让群角色发一条</button>
               <button data-group-plus="pat"><span class="plus-icon">${TP.icon('hand', 23)}</span>拍一拍</button>
               <button data-group-plus="survey"><span class="plus-icon">${TP.icon('survey', 23)}</span>问卷调查</button>
+              <button data-group-plus="redpacket"><span class="plus-icon">${TP.icon('gift', 23)}</span>红包</button>
               <button data-group-plus="background"><span class="plus-icon">${TP.icon('image', 23)}</span>聊天背景</button>
               <button data-group-plus="bubblecss"><span class="plus-icon">${TP.icon('edit', 23)}</span>气泡 CSS</button>
             </div>
@@ -813,6 +900,10 @@
         ]);
       }
       if (!group) return;
+      if (group.unreadCount) {
+        group.unreadCount = 0;
+        await TP.db.put('groups', group).catch(() => {});
+      }
       const msgs = recent.length > groupInitialLimit() ? recent.slice(1) : recent;
       const groupBack = root.querySelector('.js-nav-back');
       if (groupBack) {
@@ -1144,6 +1235,10 @@
         }
         if (action === 'survey') await openGroupSurvey(group, members, () => {
           if (TP.router.current.name === 'groupChat' && TP.router.current.params.id === group.id) TP.router.refresh();
+        });
+        if (action === 'redpacket') await openGroupRedPacket(group, members, message => {
+          appendMessage(root, message, group, members);
+          scrollBottom();
         });
         if (action === 'background') await openGroupBackground(group);
         if (action === 'bubblecss') await openGroupBubbleCss(group);

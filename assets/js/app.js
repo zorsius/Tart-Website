@@ -359,6 +359,14 @@
       changed = true;
     }
 
+    if (TP.money) {
+      try { await TP.money.processGifts(); } catch (err) { console.warn('Gift delivery tick failed:', err); }
+      try { await TP.money.maybeCharacterGift(contacts); } catch (err) { console.warn('Character gift tick failed:', err); }
+      for (const contact of contacts) {
+        try { await TP.money.maybeCharacterTransfer(contact); } catch (err) { console.warn('Character transfer tick failed:', err); }
+      }
+    }
+
     // User locked chats: occasional paper notes and unlock requests. This is
     // checked by the existing minute ticker, so no per-chat timers are added.
     const locks = await TP.db.all('locks').catch(() => []);
