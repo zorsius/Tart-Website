@@ -37,11 +37,12 @@
     const meta = message.meta || {};
     const options = Array.isArray(meta.options) ? meta.options : [];
     const answers = Array.isArray(meta.answers) ? meta.answers : [];
-    return `<div class="bubble bubble-survey">
+    const answering = !!meta.answering || (!answers.length && Number(meta.answerDueAt) > Date.now());
+    return `<div class="bubble bubble-survey"><div class="survey-popup">
       <strong>${TP.icon('survey', 14)} ${esc(meta.question || message.text || '群聊问卷')}</strong>
       ${options.length ? `<div class="survey-options">${options.map(option => `<span>${esc(option)}</span>`).join('')}</div>` : ''}
-      ${answers.length ? `<div class="survey-answers">${answers.map(answer => `<p><b>${esc(answer.name)}</b>：${esc(answer.answer)}</p>`).join('')}</div>` : ''}
-    </div>`;
+      <div class="survey-answer-area">${answering ? `<div class="survey-answering"><span class="survey-answering-dots"><i></i><i></i><i></i></span>正在回答中</div>` : answers.length ? `<strong class="survey-answer-title">群成员的回答</strong>${answers.map(answer => `<div class="survey-answer-row"><span></span><p><b>${esc(answer.name)}</b>：${esc(answer.answer)}</p></div>`).join('')}` : ''}</div>
+    </div></div>`;
   }
 
   function quoteHTML(quote) {
@@ -112,7 +113,7 @@
       const translated = !mine && message.meta?.translation
         ? `<div class="bubble-translation"><span>译</span><p>${esc(message.meta.translation)}</p></div>`
         : '';
-      bubble = `<div class="bubble">${quoteHTML(message.quote)}${esc(message.text || '')}${translated}</div>`;
+      bubble = `<div class="bubble">${quoteHTML(message.quote)}${esc(message.text || '')}${translated}<span class="ios6-tail" aria-hidden="true"></span></div>`;
     }
     bubble = bubble.replace('class="bubble', `class="bubble message ${mine ? 'message-sent' : 'message-received'}`);
     return `<div class="msg-row ${mine ? 'mine' : 'theirs'} ${message.type === 'sticker' ? 'sticker-row' : ''}" data-mid="${escAttr(message.id)}">
@@ -567,6 +568,39 @@
     });
   }
 
+  async function completeGroupSurvey(survey, contacts, onDone) {
+    const fresh = await TP.db.get('messages', survey.id).catch(() => null);
+    if (!fresh || !fresh.meta?.answering) return;
+    const meta = fresh.meta;
+    const ids = Array.isArray(meta.targetIds) ? meta.targetIds : [];
+    const targets = ids.length ? ids.map(id => contacts.find(c => c.id === id)).filter(Boolean) : contacts;
+    const options = Array.isArray(meta.options) ? meta.options : [];
+    const type = meta.surveyType || 'plain';
+    const cards = await TP.db.all('cards');
+    const answers = targets.map(member => {
+      let answer = '';
+      if (type === 'single') answer = options[Math.floor(Math.random() * options.length)] || '';
+      else if (type === 'multiple') {
+        const shuffled = [...options].sort(() => Math.random() - 0.5);
+        answer = shuffled.slice(0, Math.min(options.length, 1 + Math.floor(Math.random() * 2))).join('、');
+      } else {
+        const card = TP.cardlib.pickFrom(cards, member.id, ['text', 'note']);
+        answer = card ? TP.cardlib.replyTextOf(card) : TP.cardlib.CARD_MISSING_HINT;
+      }
+      return { name: member.userRemark || member.name, answer };
+    });
+    fresh.meta = { ...meta, answers, answering: false, answeredAt: Date.now() };
+    await TP.db.put('messages', fresh);
+    window.dispatchEvent(new CustomEvent('tp:group-message-updated', { detail: fresh }));
+    if (onDone) onDone(null, answers);
+  }
+
+  function scheduleGroupSurvey(survey, contacts, onDone) {
+    if (!survey?.meta?.answering) return;
+    const delay = Math.max(0, (Number(survey.meta.answerDueAt) || 0) - Date.now()) + 100;
+    setTimeout(() => completeGroupSurvey(survey, contacts, onDone).catch(() => {}), delay);
+  }
+
   async function openGroupSurvey(group, members, onDone) {
     if (!members.length) { TP.ui.toast('群里还没有成员', { type: 'error' }); return; }
     const handle = TP.ui.sheet({
@@ -592,36 +626,14 @@
       const targetValue = handle.card.querySelector('#groupSurveyTarget').value;
       const targets = targetValue === 'all' ? members : members.filter(m => m.id === targetValue);
       if (!targets.length) { TP.ui.toast('没有可回答的角色', { type: 'error' }); return; }
+      const dueAt = Date.now() + 20000;
       const survey = await putGroupMessage(group, {
         sender: 'user', type: 'survey', text: question,
-        meta: { question, options, surveyType: type, targetLabel: targetValue === 'all' ? '所有角色' : targets[0].name, answers: [] },
+        meta: { question, options, surveyType: type, targetLabel: targetValue === 'all' ? '所有角色' : targets[0].name, targetIds: targets.map(m => m.id), answers: [], answering: true, answerDueAt: dueAt },
         read: true
       });
       handle.close();
-      const cards = await TP.db.all('cards');
-      const answers = [];
-      for (const member of targets) {
-        await new Promise(r => setTimeout(r, 450 + Math.random() * 800));
-        let answer = '';
-        if (type === 'single') answer = options[Math.floor(Math.random() * options.length)];
-        else if (type === 'multiple') {
-          const shuffled = [...options].sort(() => Math.random() - 0.5);
-          answer = shuffled.slice(0, Math.min(options.length, 1 + Math.floor(Math.random() * 2))).join('、');
-        } else {
-          const card = TP.cardlib.pickFrom(cards, member.id, ['text', 'note']);
-          answer = card ? TP.cardlib.replyTextOf(card) : TP.cardlib.CARD_MISSING_HINT;
-        }
-        answers.push({ name: member.name, answer });
-        await putGroupMessage(group, {
-          sender: 'role', roleId: member.id, roleName: member.name,
-          roleAvatar: member.avatar || null, type: 'text',
-          text: `【问卷】${question}\n回答：${answer}`,
-          meta: { surveyAnswer: true, memberName: member.name }, read: false
-        });
-      }
-      survey.meta = { ...(survey.meta || {}), answers };
-      await TP.db.put('messages', survey);
-      if (onDone) onDone(null, answers);
+      scheduleGroupSurvey(survey, targets, onDone);
     });
   }
 
@@ -911,6 +923,9 @@
         await TP.db.put('groups', group).catch(() => {});
       }
       const msgs = recent.length > groupInitialLimit() ? recent.slice(1) : recent;
+      msgs.forEach(message => {
+        if (message.type === 'survey' && message.meta?.answering) scheduleGroupSurvey(message, contacts);
+      });
       const groupBack = root.querySelector('.js-nav-back');
       if (groupBack) {
         let backTapped = false;

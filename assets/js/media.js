@@ -483,7 +483,7 @@
           </div>
           <div class="settings-bottom-space"></div>
         </div>
-        <input type="file" id="musicFileInput" accept="audio/*,.mp3,.wav,.m4a,.ogg" multiple hidden>
+        <input type="file" id="musicFileInput" accept="audio/*,.mp3,.wav,.m4a,.ogg" multiple style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none">
       </div>`;
       return { html };
     },
@@ -491,33 +491,58 @@
       const audio = audioEl();
       await refreshQueue();
       const importInput = root.querySelector('#musicFileInput');
-      async function importMusic() {
-        const files = await TP.files.pickFiles({ accept: 'audio/*,.mp3,.wav,.m4a,.ogg', multiple: true });
-        if (!files.length) return;
+      async function importMusicFiles(files) {
+        const list = Array.from(files || []);
+        if (!list.length) return;
         let count = 0;
-        for (const file of files) {
-          if (!file.type.startsWith('audio/') && !/\.(mp3|wav|m4a|ogg)$/i.test(file.name)) continue;
-          const tags = await parseID3(file);
-          const fallback = trackTitleFromName(file.name);
-          await TP.db.put('music', {
-            id: uid('music'),
-            title: tags.title || fallback.title,
-            artist: tags.artist || fallback.artist,
-            album: tags.album || '',
-            fileName: file.name,
-            size: file.size,
-            type: file.type,
-            blob: file,
-            createdAt: Date.now()
-          });
-          count++;
+        let failed = 0;
+        for (const file of list) {
+          try {
+            if (!file) continue;
+            const name = file.name || '未命名音频';
+            if (!String(file.type || '').startsWith('audio/') && !/\.(mp3|wav|m4a|ogg)$/i.test(name)) continue;
+            const tags = await parseID3(file);
+            const fallback = trackTitleFromName(name);
+            // Store a Blob slice rather than the File object. Android Edge can
+            // return File handles that fail structured cloning into IndexedDB.
+            const blob = file.slice(0, file.size, file.type || 'audio/mpeg');
+            await TP.db.put('music', {
+              id: uid('music'),
+              title: tags.title || fallback.title,
+              artist: tags.artist || fallback.artist,
+              album: tags.album || '',
+              fileName: name,
+              size: file.size,
+              type: file.type || 'audio/mpeg',
+              blob,
+              createdAt: Date.now()
+            });
+            count++;
+          } catch (err) {
+            failed++;
+            console.warn('Music import failed:', file?.name, err);
+          }
         }
         if (count) {
-          TP.ui.toast(`${count} 首音乐已加入播放列表`, { type: 'success' });
+          TP.ui.toast(`${count} 首音乐已加入播放列表${failed ? `，${failed} 首失败` : ''}`, { type: 'success' });
           await refreshQueue();
           TP.router.refresh();
+        } else if (failed) {
+          TP.ui.toast('音乐导入失败，可能是文件格式或存储空间不足', { type: 'error' });
         }
       }
+      // Use the real file input in the music page. Dynamically-created inputs
+      // are unreliable for multi-select audio pickers on Android Edge.
+      importInput?.addEventListener('change', async () => {
+        const files = Array.from(importInput.files || []);
+        importInput.value = '';
+        await importMusicFiles(files);
+      });
+      const importMusic = () => {
+        if (!importInput) return;
+        importInput.value = '';
+        importInput.click();
+      };
       root.querySelector('#importMusic').addEventListener('click', importMusic);
       root.querySelector('#importMusicEmpty')?.addEventListener('click', importMusic);
       root.querySelector('#listenInviteBtn')?.addEventListener('click', async () => {

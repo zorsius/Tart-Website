@@ -20,6 +20,7 @@
     lastPickup: {},
     replying: {},
     busy: {},
+    surveyTimers: {},
     activeCall: null
   };
 
@@ -204,9 +205,47 @@
     return questions.map((q, index) => `${index + 1}. ${TP.cardlib.replyTextOf(pick(cardPool))}`).join('\n');
   }
 
-  async function generateSurveyAnswer(contact, questions, meta = {}) {
-    await sleep(randomInt(500, 900));
-    return localSurvey(contact, questions, meta);
+  async function localSurveyAnswers(contact, questions, meta = {}) {
+    const type = meta.surveyType || 'plain';
+    const options = (meta.options || []).filter(Boolean);
+    const library = await getCardLibrary(contact.id);
+    const pool = replyPool(library);
+    if ((type === 'single' || type === 'multiple') && options.length) {
+      return questions.map(question => {
+        if (type === 'single') return { question, answer: pick(options) };
+        const count = Math.min(options.length, Math.max(2, randomInt(2, Math.min(3, options.length))));
+        const chosen = [...options].sort(() => Math.random() - 0.5).slice(0, count);
+        return { question, answer: chosen.join('、') };
+      });
+    }
+    const textPool = [...library.text, ...library.note];
+    const cardPool = type === 'card'
+      ? ([...library.text, ...library.note, ...library.emoji].length ? [...library.text, ...library.note, ...library.emoji] : pool)
+      : (textPool.length ? textPool : pool);
+    if (!cardPool.length) return questions.map(question => ({ question, answer: TP.cardlib.CARD_MISSING_HINT }));
+    return questions.map(question => ({ question, answer: TP.cardlib.replyTextOf(pick(cardPool)) }));
+  }
+
+  async function completeSurveyAnswer(messageId, contact, questions, meta) {
+    const delay = Math.max(0, (Number(meta.answerDueAt) || 0) - Date.now());
+    if (delay) await sleep(delay);
+    const fresh = await TP.db.get('messages', messageId).catch(() => null);
+    if (!fresh || fresh.type !== 'survey' || !fresh.meta?.answering) return;
+    const answers = await localSurveyAnswers(contact, questions, meta);
+    fresh.meta = { ...(fresh.meta || {}), answers, answering: false, answeredAt: Date.now() };
+    await TP.db.put('messages', fresh);
+    window.dispatchEvent(new CustomEvent('tp:chat-message-updated', { detail: fresh }));
+  }
+
+  function scheduleSurveyAnswer(message, contact) {
+    if (!message || message.type !== 'survey' || !message.meta?.answering) return;
+    const key = message.id;
+    if (state.surveyTimers[key]) clearTimeout(state.surveyTimers[key]);
+    const delay = Math.max(0, (Number(message.meta.answerDueAt) || 0) - Date.now()) + 120;
+    state.surveyTimers[key] = setTimeout(async () => {
+      delete state.surveyTimers[key];
+      await completeSurveyAnswer(message.id, contact, message.meta.questions || [], message.meta);
+    }, delay);
   }
 
   function warnApiError(err) {
@@ -579,7 +618,10 @@
     const meta = {
       questions,
       surveyType: surveyMeta.surveyType || 'plain',
-      options: Array.isArray(surveyMeta.options) ? surveyMeta.options.filter(Boolean) : []
+      options: Array.isArray(surveyMeta.options) ? surveyMeta.options.filter(Boolean) : [],
+      answers: [],
+      answering: true,
+      answerDueAt: Date.now() + 20000
     };
     const message = await createMessage(contact.id, {
       sender: 'user',
@@ -587,24 +629,9 @@
       text: '发来一份问卷',
       meta
     });
-    state.busy[contact.id] = true;
-    emitReplying(contact.id, true);
-    (async () => {
-      await sleep(900);
-      emitTyping(contact.id, true);
-      try {
-        const answer = await generateSurveyAnswer(contact, questions, meta);
-        await sleep(500);
-        await createRoleMessage(contact, { type: 'text', text: answer });
-      } catch (err) {
-        console.error(err);
-        await createRoleMessage(contact, { type: 'text', text: await localSurvey(contact, questions, meta) });
-      } finally {
-        emitTyping(contact.id, false);
-        emitReplying(contact.id, false);
-        state.busy[contact.id] = false;
-      }
-    })();
+    // The 20-second answer is written back into this same survey message;
+    // no separate chat bubble is created.
+    scheduleSurveyAnswer(message, contact);
     return message;
   }
 
@@ -1321,12 +1348,14 @@
       const st = message.meta?.surveyType || 'plain';
       const typeName = st === 'single' ? '单选题' : st === 'multiple' ? '多选题' : st === 'card' ? '字卡回复' : '普通问答';
       const opts = message.meta?.options || [];
-      body = `<div class="bubble bubble-survey"><div class="survey-head">${TP.icon('survey', 17)}<strong>问卷调查</strong><span class="survey-type-chip">${typeName}</span></div><ol>${qs.map(q => `<li>${esc(q)}</li>`).join('')}</ol>${opts.length && (st === 'single' || st === 'multiple') ? `<div class="survey-options-preview">${opts.map(o => `<span>${esc(o)}</span>`).join('')}</div>` : ''}<span class="survey-foot">已提交给 ${esc(contact.name)}</span></div>`;
+      const answers = Array.isArray(message.meta?.answers) ? message.meta.answers : [];
+      const answering = !!message.meta?.answering || (!answers.length && Number(message.meta?.answerDueAt) > Date.now());
+      body = `<div class="bubble bubble-survey"><div class="survey-popup"><div class="survey-head">${TP.icon('survey', 17)}<strong>问卷调查</strong><span class="survey-type-chip">${typeName}</span></div><ol>${qs.map(q => `<li>${esc(q)}</li>`).join('')}</ol>${opts.length && (st === 'single' || st === 'multiple') ? `<div class="survey-options-preview">${opts.map(o => `<span>${esc(o)}</span>`).join('')}</div>` : ''}<div class="survey-answer-area">${answering ? `<div class="survey-answering"><span class="survey-answering-dots"><i></i><i></i><i></i></span>正在回答中</div>` : answers.length ? `<strong class="survey-answer-title">${esc(contact.userRemark || contact.name)} 的回答</strong>${answers.map((item, index) => `<div class="survey-answer-row"><span>${index + 1}</span><p>${esc(item.answer || '')}</p></div>`).join('')}` : '<span class="survey-foot">已提交</span>'}</div></div></div>`;
     } else {
       const translated = !mine && message.meta?.translation
         ? `<div class="bubble-translation"><span>译</span><p>${esc(message.meta.translation)}</p></div>`
         : '';
-      body = `<div class="bubble">${quote}${esc(message.text || '')}${translated}</div>`;
+      body = `<div class="bubble">${quote}${esc(message.text || '')}${translated}<span class="ios6-tail" aria-hidden="true"></span></div>`;
     }
     body = body.replace('class="bubble', `class="bubble message ${mine ? 'message-sent' : 'message-received'}`);
     const via = message.meta?.viaContactName ? `<span class="via-note">由 ${esc(message.meta.viaContactName)} 代发</span>` : '';
@@ -1891,6 +1920,9 @@
       }
       const initialMessages = initialRecent.length > messageLimit ? initialRecent.slice(1) : initialRecent;
       initialMessages.sort((a, b) => a.createdAt - b.createdAt);
+      initialMessages.forEach(message => {
+        if (message.type === 'survey' && message.meta?.answering) scheduleSurveyAnswer(message, contact);
+      });
       lastMessageTs = initialMessages.length ? initialMessages[initialMessages.length - 1].createdAt : Date.now();
 
       // Batch the read flags instead of one IndexedDB transaction per message.
