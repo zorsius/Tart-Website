@@ -576,7 +576,7 @@
         <label class="field"><span>问题</span><textarea id="groupSurveyQuestion" rows="3" maxlength="300" placeholder="想问大家什么？"></textarea></label>
         <label class="field"><span>回答者</span><select id="groupSurveyTarget"><option value="all">所有角色一起回答</option>${members.map(m => `<option value="${escAttr(m.id)}">只让 ${esc(m.name)} 回答</option>`).join('')}</select></label>
         <label class="field"><span>题型</span><select id="groupSurveyType"><option value="single">单选题</option><option value="multiple">多选题</option><option value="card">字卡回复</option></select></label>
-        <label class="field" id="groupSurveyOptionsWrap"><span>选项（每行一个）</span><textarea id="groupSurveyOptions" rows="4" placeholder="选项一\n选项二\n选项三"></textarea></label>
+        <label class="field" id="groupSurveyOptionsWrap"><span>选项（每行一个）</span><textarea id="groupSurveyOptions" rows="4" placeholder="每行一个选项"></textarea></label>
       </div>`,
       footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="sendGroupSurvey">发送问卷</button>`
     });

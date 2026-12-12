@@ -3136,7 +3136,7 @@
               </select>
             </label>
             <label class="field"><span>问题（每行一个）</span><textarea id="surveyQuestions" rows="6" placeholder="每次打开都是空白，发送后会清空"></textarea></label>
-            <label class="field" id="surveyOptionsField" hidden><span>选项（每行一个，用于单选 / 多选）</span><textarea id="surveyOptions" rows="4" placeholder="是&#10;不是&#10;也许"></textarea></label>
+            <label class="field" id="surveyOptionsField" hidden><span>选项（每行一个，用于单选 / 多选）</span><textarea id="surveyOptions" rows="4" placeholder="每行一个选项"></textarea></label>
             <p class="form-hint" id="surveyHint">${TP.icon('survey', 14)} 选择题由 TA 从选项中选择；字卡回复会从字卡库随机取字卡作答。</p>
           </div>`,
           footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="sendSurvey">发送问卷</button>`
@@ -3147,7 +3147,6 @@
         typeSel.addEventListener('change', () => {
           const choice = typeSel.value === 'single' || typeSel.value === 'multiple';
           optionsField.hidden = !choice;
-          if (choice && !optionsInput.value.trim()) optionsInput.value = '是\n不是\n也许';
           handle.card.querySelector('#surveyHint').innerHTML = `${TP.icon('survey', 14)} ${choice ? 'TA 会从你填写的选项中作答。' : typeSel.value === 'card' ? 'TA 会从字卡库随机抽取字卡作答。' : 'TA 的回答会以一条消息发送到聊天里。'}`;
         });
         handle.card.querySelector('#sendSurvey').addEventListener('click', async () => {

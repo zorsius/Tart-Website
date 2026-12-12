@@ -1,6 +1,6 @@
 (function () {
   const TP = window.TP;
-  const state = { audio: null, audioUrl: null, pipVideo: null, pipStream: null, armed: false, sw: null };
+  const state = { audio: null, audioUrl: null, pipVideo: null, pipStream: null, armed: false, sw: null, alertCtx: null, lastSoundAt: 0 };
 
   function registerSW() {
     if (!('serviceWorker' in navigator)) return Promise.resolve(null);
@@ -60,6 +60,7 @@
   }
 
   async function startKeepAlive(mode) {
+    primeAlertContext();
     stopKeepAlive();
     if (mode === 'silent') {
       try {
@@ -106,6 +107,7 @@
   }
 
   async function apply({ userGesture = false } = {}) {
+    if (userGesture) primeAlertContext();
     const c = cfg();
     if (!c.background) { stopKeepAlive(); return; }
     if (c.system) {
@@ -147,6 +149,39 @@
     return String(message.text || '新消息').replace(/\s+/g, ' ').slice(0, 100);
   }
 
+  function primeAlertContext() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!state.alertCtx) state.alertCtx = new Ctx();
+      if (state.alertCtx.state === 'suspended') state.alertCtx.resume().catch(() => {});
+    } catch (_) {}
+  }
+
+  function playNotificationSound() {
+    if (Date.now() - state.lastSoundAt < 700) return;
+    state.lastSoundAt = Date.now();
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!state.alertCtx) state.alertCtx = new Ctx();
+      const ctx = state.alertCtx;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const start = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(740, start);
+      osc.frequency.setValueAtTime(980, start + 0.12);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.24);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.26);
+    } catch (_) {}
+  }
+
   async function sendNotification(title, body, tag) {
     if (!notificationSupported() || Notification.permission !== 'granted') return false;
     const registration = await registerSW();
@@ -158,16 +193,20 @@
           body,
           tag,
           renotify: true,
+          silent: false,
+          vibrate: [120, 80, 120],
           icon,
           badge,
           data: { url: './' }
         });
+        playNotificationSound();
         return true;
       } catch (_) {}
     }
     try {
       const n = new Notification(title, { body, tag, icon, silent: false });
       n.onclick = () => { try { window.focus(); n.close(); } catch (_) {} };
+      playNotificationSound();
       return true;
     } catch (_) { return false; }
   }
