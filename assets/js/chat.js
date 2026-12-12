@@ -455,7 +455,7 @@
       const callCooldown = 3 * 60 * 1000;
       const busyWithCall = !!(state.activeCall || document.querySelector('.call-screen'));
       if (!busyWithCall && (!state.lastRoleCall[contact.id] || Date.now() - state.lastRoleCall[contact.id] > callCooldown)) {
-        if (Math.random() * 100 < clamp(b.callVoiceChance ?? 15, 10, 20)) {
+        if (Math.random() * 100 < clamp(b.callVoiceChance ?? 15, 0, 20)) {
           state.lastRoleCall[contact.id] = Date.now();
           // 先正常回复这条消息，再打来电话，避免用户最后一条消息没有字卡回应。
           emitTyping(contact.id, true);
@@ -466,7 +466,7 @@
           openIncomingCall(contact, false);
           return;
         }
-        if (Math.random() * 100 < clamp(b.callVideoChance ?? 15, 10, 20)) {
+        if (Math.random() * 100 < clamp(b.callVideoChance ?? 15, 0, 20)) {
           state.lastRoleCall[contact.id] = Date.now();
           emitTyping(contact.id, true);
           await sleep(randomInt(350, 700));
@@ -2767,8 +2767,8 @@
           <div class="behavior-pane" data-behavior-pane="call">
             <section class="behavior-section">
               <h3>${TP.icon('phone', 18)} 角色打给你</h3>
-              ${range('callVoiceChance', '角色打电话概率', 10, 20, 1, b.callVoiceChance, '%', '收到你的消息后，TA 可能改为打来语音电话')}
-              ${range('callVideoChance', '角色打视频概率', 10, 20, 1, b.callVideoChance, '%', '收到你的消息后，TA 可能改为打来视频电话')}
+              ${range('callVoiceChance', '角色打电话概率', 0, 20, 1, b.callVoiceChance ?? 15, '%', '收到你的消息后，TA 可能改为打来语音电话')}
+              ${range('callVideoChance', '角色打视频概率', 0, 20, 1, b.callVideoChance ?? 15, '%', '收到你的消息后，TA 可能改为打来视频电话')}
             </section>
             <section class="behavior-section">
               <h3>${TP.icon('phone', 18)} 你打给角色</h3>
@@ -2903,8 +2903,8 @@
             letterChance: clamp(num('letterChance'), 5, 35),
             giftChance: clamp(num('giftChance'), 10, 50),
             transferChance: clamp(num('transferChance'), 10, 50),
-            callVoiceChance: clamp(num('callVoiceChance'), 10, 20),
-            callVideoChance: clamp(num('callVideoChance'), 10, 20),
+            callVoiceChance: clamp(num('callVoiceChance'), 0, 20),
+            callVideoChance: clamp(num('callVideoChance'), 0, 20),
             rejectVoiceChance: clamp(num('rejectVoiceChance'), 5, 10),
             rejectVideoChance: clamp(num('rejectVideoChance'), 5, 10),
             avatarRequestChance: clamp(num('avatarRequestChance'), 1, 10),
