@@ -112,6 +112,18 @@
 
   // Advance active delivery runs by at most 8 hourly log entries. This is
   // driven by the existing minute ticker, never a per-character timer.
+  async function resetDeliveryOnceForUpdate() {
+    // One-time reset for the currently saved delivery runs/pending rewards.
+    // The flag keeps this from wiping future days' legitimate state.
+    const flag = 'deliveryReset20261212';
+    if (await TP.db.getMeta(flag, false).catch(() => false)) return;
+    const state = await getDelivery();
+    state.runs = {};
+    state.pending = [];
+    await saveDelivery(state);
+    await TP.db.setMeta(flag, true);
+  }
+
   async function processDelivery() {
     const state = await getDelivery();
     const events = await getDeliveryEvents();
@@ -333,7 +345,7 @@
 
   TP.money = {
     WALLET_KEY, money, getWallet, addMoney, spendMoney, refundMoney,
-    getDelivery, processDelivery, pendingDelivery, pendingDeliveryTotal, startDelivery, claimDelivery,
+    getDelivery, resetDeliveryOnceForUpdate, processDelivery, pendingDelivery, pendingDeliveryTotal, startDelivery, claimDelivery,
     getDeliveryEvents, addDeliveryEvent, removeDeliveryEvent,
     getProducts, addProduct, buyProduct, purchaseGift, processGifts, maybeCharacterGift,
     maybeCharacterTransfer, todayKey
@@ -341,6 +353,7 @@
 
   TP.screens.delivery = {
     async render() {
+      await resetDeliveryOnceForUpdate();
       await processDelivery();
       const [contacts, state, events, pending] = await Promise.all([
         TP.db.all('contacts'), getDelivery(), getDeliveryEvents(), pendingDeliveryTotal()
@@ -357,18 +370,22 @@
             ${pending ? `<button class="btn btn-primary btn-block" id="claimDelivery">${TP.icon('gift', 16)} 领取昨日收益 ${money(pending)}</button>` : '<p class="form-hint">暂时没有待领取的收益。</p>'}
           </section>
           <section class="setting-group">
-            <h2 class="group-title">今天谁去跑外卖</h2>
+            <h2 class="group-title">今天谁去跑外卖 <small class="delivery-count">今日已选 ${contacts.filter(contact => state.runs[contact.id]?.date === today).length} / ${contacts.length}</small></h2>
             ${contacts.length ? `<div class="money-list">${contacts.map(contact => {
               const run = state.runs[contact.id];
               const working = run?.status === 'working';
               const finishedToday = run?.status === 'done' && run.date === today;
               const done = run?.date === today;
               const elapsed = working ? Math.min(8, Math.max(0, Math.ceil((now - run.startAt) / 3600000))) : (finishedToday ? 8 : 0);
+              const remainMin = working ? Math.max(0, Math.ceil((run.endAt - now) / 60000)) : 0;
+              const remainText = working
+                ? (remainMin >= 60 ? `剩余 ${Math.floor(remainMin / 60)} 小时${remainMin % 60 ? ` ${remainMin % 60} 分` : ''}` : `剩余 ${remainMin} 分钟`)
+                : done ? '今日已完成' : '去跑外卖';
               return `<div class="money-row">
                 ${TP.ui.avatar(contact, 40)}
                 <div class="money-row-main"><strong>${esc(contact.userRemark || contact.name || '角色')}</strong><small>${working ? `外卖中 · 已工作 ${elapsed}/8 小时` : finishedToday ? '今天已完成 8 小时，次日可领取' : done ? '今天已经跑过' : '今天还可以跑一次'}</small></div>
                 ${working || finishedToday || (run && run.logs?.length) ? `<button class="text-action" data-delivery-log="${escAttr(contact.id)}">日志</button>` : ''}
-                <button class="btn btn-secondary btn-sm" data-delivery-start="${escAttr(contact.id)}" ${done ? 'disabled' : ''}>${done ? '已跑' : '去跑外卖'}</button>
+                <button class="btn btn-secondary btn-sm delivery-run-btn" data-delivery-start="${escAttr(contact.id)}" ${done ? 'disabled' : ''} data-delivery-end="${working ? run.endAt : ''}">${remainText}</button>
               </div>`;
             }).join('')}</div>` : TP.ui.emptyState('users', '还没有角色', '先去添加一个角色吧。')}
           </section>
@@ -385,7 +402,19 @@
       </div>`;
       return { html };
     },
-    mount(root) {
+    mount(root, params, ctx) {
+      const updateRemaining = () => {
+        root.querySelectorAll('[data-delivery-end]').forEach(btn => {
+          const end = Number(btn.dataset.deliveryEnd);
+          if (!end) return;
+          const remain = Math.max(0, Math.ceil((end - Date.now()) / 60000));
+          btn.textContent = remain >= 60
+            ? `剩余 ${Math.floor(remain / 60)} 小时${remain % 60 ? ` ${remain % 60} 分` : ''}`
+            : remain > 0 ? `剩余 ${remain} 分钟` : '等待结算';
+        });
+      };
+      const remainingTimer = setInterval(updateRemaining, 60000);
+      if (ctx) ctx.onDestroy(() => clearInterval(remainingTimer));
       root.querySelector('#claimDelivery')?.addEventListener('click', async () => {
         const amount = await claimDelivery();
         if (amount) TP.ui.toast(`已领取 ${money(amount)}`, { type: 'success' });
