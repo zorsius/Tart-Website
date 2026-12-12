@@ -1027,3 +1027,34 @@ html.ios-safe .call-bg {
 .chat-skin-ios6 .chat-time span { background: rgba(70,85,100,.35); color: rgba(255,255,255,.85); }
 .chat-skin-ios6 .chat-panel { background: #eef2f6; }
 .chat-skin-ios6 .user-lock-play { background: rgba(70,90,110,.55); color: #fff; }
+
+/* iOS6 corrections: left plus panel, seamless chrome, custom background */
+.chat-skin-ios6 .plus-panel {
+  left: 9px;
+  right: auto;
+  bottom: calc(100% + 7px);
+}
+.chat-skin-ios6 .chat-navbar {
+  border-radius: 0;
+  margin: 0;
+  border-left: 0;
+  border-right: 0;
+}
+.chat-skin-ios6 .chat-composer-wrap {
+  border-radius: 0;
+  margin: 0;
+  border-left: 0;
+  border-right: 0;
+}
+.chat-skin-ios6 {
+  background-color: #8b98a2;
+}
+.chat-skin-ios6.has-chat-bg {
+  background-color: #6f7b86;
+}
+.chat-skin-ios6.has-chat-bg .chat-scroll {
+  background: transparent !important;
+}
+.chat-skin-ios6 .chat-scroll {
+  border: 0;
+}
