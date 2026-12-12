@@ -113,7 +113,7 @@
       const translated = !mine && message.meta?.translation
         ? `<div class="bubble-translation"><span>译</span><p>${esc(message.meta.translation)}</p></div>`
         : '';
-      bubble = `<div class="bubble">${quoteHTML(message.quote)}${esc(message.text || '')}${translated}<span class="ios6-tail" aria-hidden="true"></span></div>`;
+      bubble = `<div class="bubble">${quoteHTML(message.quote)}${esc(message.text || '')}${translated}</div>`;
     }
     bubble = bubble.replace('class="bubble', `class="bubble message ${mine ? 'message-sent' : 'message-received'}`);
     return `<div class="msg-row ${mine ? 'mine' : 'theirs'} ${message.type === 'sticker' ? 'sticker-row' : ''}" data-mid="${escAttr(message.id)}">

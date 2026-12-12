@@ -1355,7 +1355,7 @@
       const translated = !mine && message.meta?.translation
         ? `<div class="bubble-translation"><span>译</span><p>${esc(message.meta.translation)}</p></div>`
         : '';
-      body = `<div class="bubble">${quote}${esc(message.text || '')}${translated}<span class="ios6-tail" aria-hidden="true"></span></div>`;
+      body = `<div class="bubble">${quote}${esc(message.text || '')}${translated}</div>`;
     }
     body = body.replace('class="bubble', `class="bubble message ${mine ? 'message-sent' : 'message-received'}`);
     const via = message.meta?.viaContactName ? `<span class="via-note">由 ${esc(message.meta.viaContactName)} 代发</span>` : '';
