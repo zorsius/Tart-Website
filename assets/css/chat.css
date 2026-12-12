@@ -1219,10 +1219,8 @@ html.ios-safe .call-bg {
 
 /* iOS6 stickers/emoji must not get the chat bubble frame */
 .chat-skin-ios6.no-custom-bubble .bubble.bubble-sticker.message,
-.chat-skin-ios6.no-custom-bubble .bubble.bubble-emoji-alone.message,
 .chat-skin-ios6.no-custom-bubble .bubble.bubble-media.message,
 .chat-skin-ios6:not(.has-custom-bubble) .msg-row.mine .bubble.bubble-sticker.message,
-.chat-skin-ios6:not(.has-custom-bubble) .msg-row.mine .bubble.bubble-emoji-alone.message,
 .chat-skin-ios6:not(.has-custom-bubble) .msg-row.mine .bubble.bubble-media.message {
   background: transparent !important;
   background-color: transparent !important;
@@ -1233,7 +1231,6 @@ html.ios-safe .call-bg {
   border-radius: 0 !important;
 }
 .chat-skin-ios6.no-custom-bubble .bubble.bubble-sticker::before,
-.chat-skin-ios6.no-custom-bubble .bubble.bubble-emoji-alone::before,
 .chat-skin-ios6.no-custom-bubble .bubble.bubble-media::before {
   display: none !important;
 }
