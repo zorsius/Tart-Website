@@ -1124,3 +1124,82 @@ html.ios-safe .call-bg {
 .chat-skin-ios6.no-custom-bubble .message-received .bubble::after {
   display: none;
 }
+
+/* iOS6 real DOM bubble tail (more reliable than pseudo-elements) */
+.ios6-tail { display: none; }
+.chat-skin-ios6.no-custom-bubble .bubble.message {
+  overflow: visible !important;
+}
+.chat-skin-ios6.no-custom-bubble .message .ios6-tail {
+  display: block !important;
+  position: absolute;
+  top: 10px;
+  width: 8px;
+  height: 14px;
+  z-index: 3;
+  pointer-events: none;
+}
+.chat-skin-ios6.no-custom-bubble .message-sent .ios6-tail {
+  right: -7px;
+  background: #c3e1fb;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.chat-skin-ios6.no-custom-bubble .message-received .ios6-tail {
+  left: -7px;
+  background: #dfe4e9;
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+.chat-skin-ios6.no-custom-bubble .message-sent .bubble::before,
+.chat-skin-ios6.no-custom-bubble .message-received .bubble::before {
+  display: none !important;
+}
+
+/* survey popup: white card, live 20-second answer area */
+.bubble.bubble-survey {
+  width: min(285px, 78vw) !important;
+  max-width: 285px !important;
+  padding: 0 !important;
+  background: #ffffff !important;
+  color: #111111 !important;
+  border: 1px solid rgba(30,35,45,.16) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 4px 18px rgba(20,30,45,.14) !important;
+}
+.bubble-survey .survey-popup { padding: 11px 12px 10px; color: #111; }
+.bubble-survey .survey-head { color: #111 !important; border-bottom-color: rgba(20,25,35,.08) !important; }
+.bubble-survey .survey-head strong { color: #111 !important; }
+.bubble-survey .survey-type-chip { color: #4d5b6a !important; background: #eef1f4 !important; }
+.bubble-survey ol { color: #111 !important; }
+.bubble-survey li { color: #111 !important; }
+.bubble-survey .survey-options-preview span { color: #384656 !important; background: #f1f4f7 !important; border-color: #e0e5ea !important; }
+.bubble-survey .survey-answer-area {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(20,25,35,.08);
+}
+.survey-answering {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 0;
+  color: #7b8794;
+  font-size: 9px;
+}
+.survey-answering-dots { display: inline-flex; gap: 3px; }
+.survey-answering-dots i { width: 4px; height: 4px; border-radius: 50%; background: #6b9bd1; animation: surveyDot 1s infinite ease-in-out; }
+.survey-answering-dots i:nth-child(2) { animation-delay: .16s; }
+.survey-answering-dots i:nth-child(3) { animation-delay: .32s; }
+@keyframes surveyDot { 0%, 70%, 100% { opacity: .25; transform: translateY(0); } 35% { opacity: 1; transform: translateY(-2px); } }
+.survey-answer-title { display: block; margin-bottom: 5px; color: #4d5b6a; font-size: 9px; font-weight: 600; }
+.survey-answer-row { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; color: #111; font-size: 10.5px; line-height: 1.5; }
+.survey-answer-row > span { flex: none; width: 14px; height: 14px; border-radius: 50%; background: #eaf3fc; color: #3b7bb5; font-size: 8px; line-height: 14px; text-align: center; }
+.survey-answer-row p { margin: 0; color: #111; }
+.bubble-survey .survey-foot { color: #8a96a2 !important; }
+.chat-skin-ios6.no-custom-bubble .bubble.message.bubble-survey,
+.chat-skin-ios6.no-custom-bubble .message-sent .bubble.bubble-survey,
+.chat-skin-ios6.no-custom-bubble .message-received .bubble.bubble-survey {
+  background: #ffffff !important;
+  color: #111111 !important;
+  border: 1px solid rgba(30,35,45,.16) !important;
+}
