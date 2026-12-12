@@ -300,10 +300,35 @@
     return [card.front, card.back, card.tag, card.name, card.emoji].filter(Boolean).join(' ').toLowerCase();
   }
 
+  let cardImageObserver = null;
+
+  function hydrateCardImages(container) {
+    const images = Array.from(container.querySelectorAll('img[data-card-src]'));
+    if (!images.length) return;
+    if (!('IntersectionObserver' in window)) {
+      images.forEach(img => { img.src = img.dataset.cardSrc; img.removeAttribute('data-card-src'); });
+      return;
+    }
+    if (cardImageObserver) cardImageObserver.disconnect();
+    const scrollRoot = container.closest('.screen-scroll');
+    cardImageObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const img = entry.target;
+        if (img.dataset.cardSrc) {
+          img.src = img.dataset.cardSrc;
+          img.removeAttribute('data-card-src');
+        }
+        cardImageObserver?.unobserve(img);
+      });
+    }, { root: scrollRoot || null, rootMargin: '240px 0px' });
+    images.forEach(img => cardImageObserver.observe(img));
+  }
+
   function cardPreviewHTML(card, small = false) {
     const kind = card.kind || 'text';
     if ((kind === 'sticker' || kind === 'avatar') && card.dataUrl) {
-      return `<img class="flashcard-thumb ${small ? 'small' : ''} ${kind === 'avatar' ? 'avatar-thumb' : ''}" src="${escAttr(card.dataUrl)}" alt="${escAttr(card.front || (kind === 'avatar' ? '头像' : '表情包'))}" loading="lazy">`;
+      return `<img class="flashcard-thumb ${small ? 'small' : ''} ${kind === 'avatar' ? 'avatar-thumb' : ''}" data-card-src="${escAttr(card.dataUrl)}" alt="${escAttr(card.front || (kind === 'avatar' ? '头像' : '表情包'))}" loading="lazy" decoding="async">`;
     }
     if (kind === 'emoji') return `<span class="card-emoji-preview">${esc(card.front || '🫧')}</span>`;
     if (kind === 'pat') return `<span class="card-pat-preview">${TP.icon('hand', 19)} ${esc(card.front || '轻轻拍了拍你')}</span>`;
@@ -375,7 +400,7 @@
       let groups = [];
       let contacts = [];
       const initialScope = ['public', 'user', 'character'].includes(params.scope) ? params.scope : 'public';
-      const state = { scope: initialScope, ownerId: initialScope === 'character' ? (params.ownerId || '') : '', kind: params.kind || 'text', groupId: 'all', query: '', bulk: false, showAllGroups: false };
+      const state = { scope: initialScope, ownerId: initialScope === 'character' ? (params.ownerId || '') : '', kind: params.kind || 'text', groupId: 'all', query: '', bulk: false, showAllGroups: false, limit: document.documentElement.classList.contains('ios-safe') ? 60 : 120 };
       const tabsEl = root.querySelector('#cardLibraryTabs');
       const kindsEl = root.querySelector('#cardKindTabs');
       const groupsEl = root.querySelector('#cardGroupBar');
@@ -437,6 +462,7 @@
             state.scope = btn.dataset.libScope;
             state.ownerId = btn.dataset.owner || '';
             state.groupId = 'all';
+            state.limit = document.documentElement.classList.contains('ios-safe') ? 60 : 120;
             renderAll();
           });
         });
@@ -461,6 +487,7 @@
             state.kind = btn.dataset.kind;
             state.groupId = 'all';
             state.bulk = false;
+            state.limit = document.documentElement.classList.contains('ios-safe') ? 60 : 120;
             renderAll();
           });
         });
@@ -482,7 +509,11 @@
           <button class="card-add-entry" id="addCardEntry">${TP.icon('plus', 15)} ${meta.label}</button>
         </div>`;
         groupsEl.querySelectorAll('[data-group-filter]').forEach(btn => {
-          btn.addEventListener('click', () => { state.groupId = btn.dataset.groupFilter; renderAll(); });
+          btn.addEventListener('click', () => {
+            state.groupId = btn.dataset.groupFilter;
+            state.limit = document.documentElement.classList.contains('ios-safe') ? 60 : 120;
+            renderAll();
+          });
         });
         groupsEl.querySelector('[data-group-fold]')?.addEventListener('click', () => { state.showAllGroups = !state.showAllGroups; renderGroupBar(); });
         groupsEl.querySelector('#addCardGroup').addEventListener('click', () => openCardGroupEditor(state, () => reload()));
@@ -538,10 +569,18 @@
         const meta = cardKindMeta(state.kind);
         const gs = currentGroups();
         const all = currentKindCards().filter(card => !state.query || cardSearchText(card).includes(state.query.trim().toLowerCase()));
+        let budget = state.limit;
+        const take = list => {
+          const part = list.slice(0, Math.max(0, budget));
+          budget -= part.length;
+          return part;
+        };
         importBtn.hidden = !['text', 'pat', 'emoji'].includes(state.kind);
         importBtn.innerHTML = `${TP.icon('upload', 16)} ${state.kind === 'pat' ? '导入拍一拍' : state.kind === 'emoji' ? '导入 emoji' : '导入文字'}`;
         jsonImportBtn.hidden = !['text', 'pat', 'note'].includes(state.kind);
         jsonImportBtn.innerHTML = `${TP.icon('upload', 16)} 导入 JSON`;
+        let totalMatches = all.length;
+        let renderedCount = 0;
         let html = '';
         if (!all.length) {
           const emptyDesc = state.kind === 'sticker'
@@ -551,12 +590,18 @@
               : `在「${cardScopeLabel(state.scope, state.ownerId, contacts)}」里添加第一张${meta.label}。`;
           html = TP.ui.emptyState('cards', `还没有${meta.label}字卡`, emptyDesc, `<button class="btn btn-primary btn-sm" id="emptyAddCardEntry">添加${meta.label}</button>`);
         } else if (state.groupId === 'none') {
-          const list = filteredCards(null);
+          const full = filteredCards(null);
+          totalMatches = full.length;
+          const list = take(full);
+          renderedCount = list.length;
           html = list.length ? groupSectionHTML(null, list, true) : TP.ui.emptyState('folder', '未分组里没有字卡', '把字卡放进分组，或在字卡编辑里选择分组。');
         } else if (state.groupId !== 'all') {
           const group = gs.find(g => g.id === state.groupId);
           if (group) {
-            const list = filteredCards(group.id);
+            const full = filteredCards(group.id);
+            totalMatches = full.length;
+            const list = take(full);
+            renderedCount = list.length;
             html = list.length ? groupSectionHTML(group, list) : TP.ui.emptyState('folder', '这个分组还是空的', '添加一张字卡时选择这个分组。');
           } else {
             state.groupId = 'all';
@@ -565,21 +610,36 @@
           }
         } else {
           const sections = [];
+          totalMatches = 0;
           gs.forEach(group => {
-            const list = filteredCards(group.id);
+            const full = filteredCards(group.id);
+            totalMatches += full.length;
+            const list = take(full);
+            renderedCount += list.length;
             if (list.length) sections.push(groupSectionHTML(group, list));
           });
-          const ungrouped = filteredCards(null);
+          const fullUngrouped = filteredCards(null);
+          totalMatches += fullUngrouped.length;
+          const ungrouped = take(fullUngrouped);
+          renderedCount += ungrouped.length;
           if (ungrouped.length) sections.push(groupSectionHTML(null, ungrouped, true));
           html = sections.join('');
         }
+        if (renderedCount < totalMatches) {
+          html += `<button class="btn btn-secondary btn-block" id="showMoreCards">显示更多字卡（剩余 ${totalMatches - renderedCount} 张）</button>`;
+        }
         listEl.innerHTML = html;
+        hydrateCardImages(listEl);
         noResult.hidden = !state.query || all.length > 0;
         bindContent();
         updateStats();
       }
 
       function bindContent() {
+        listEl.querySelector('#showMoreCards')?.addEventListener('click', () => {
+          state.limit += document.documentElement.classList.contains('ios-safe') ? 60 : 120;
+          renderContent();
+        });
         listEl.querySelector('#emptyAddCardEntry')?.addEventListener('click', () => {
           openCardEntryComposer({ scope: state.scope, ownerId: state.ownerId, kind: state.kind, groups: currentGroups(), groupId: null }, () => reload());
         });
@@ -792,7 +852,11 @@
         });
       }
 
-      search.addEventListener('input', () => { state.query = search.value.trim(); renderContent(); });
+      search.addEventListener('input', () => {
+        state.query = search.value.trim();
+        state.limit = document.documentElement.classList.contains('ios-safe') ? 60 : 120;
+        renderContent();
+      });
       dedupeBtn.addEventListener('click', openDedupePanel);
       root.querySelector('#bulkImportCards').addEventListener('click', () => {
         const defaultGroup = state.groupId !== 'all' && state.groupId !== 'none' ? state.groupId : null;
