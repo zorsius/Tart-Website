@@ -1125,8 +1125,8 @@ html.ios-safe .call-bg {
   display: none;
 }
 
-/* iOS6 real DOM bubble tail (more reliable than pseudo-elements) */
-.ios6-tail { display: none; }
+/* iOS6 bubble tails are intentionally disabled. */
+.ios6-tail { display: none !important; }
 .chat-skin-ios6.no-custom-bubble .bubble.message {
   overflow: visible !important;
 }
@@ -1202,4 +1202,9 @@ html.ios-safe .call-bg {
   background: #ffffff !important;
   color: #111111 !important;
   border: 1px solid rgba(30,35,45,.16) !important;
+}
+
+/* override earlier iOS6 tail rules */
+.chat-skin-ios6.no-custom-bubble .message .ios6-tail {
+  display: none !important;
 }
