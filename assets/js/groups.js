@@ -878,10 +878,10 @@
             ${ios6 ? `<button class="composer-tool ios6-plus" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
             <div class="composer-input-wrap ios6-capsule">
               <button class="composer-tool ios6-emoji" id="groupEmojiToggle" aria-label="表情">${TP.icon('smile', 21)}</button>
-              <input id="groupInput" type="text" placeholder="iMessage" autocomplete="off">
+              <input id="groupInput" type="text" placeholder="iMessage" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other">
             </div>
             <button class="send-btn ios6-send" id="groupSend" disabled>Send</button>` : `<button class="composer-tool" id="groupEmojiToggle" aria-label="表情">${TP.icon('smile', 23)}</button>
-            <div class="composer-input-wrap"><input id="groupInput" type="text" placeholder="发消息到群聊…" autocomplete="off"></div>
+            <div class="composer-input-wrap"><input id="groupInput" type="text" placeholder="发消息到群聊…" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other"></div>
             <button class="send-btn" id="groupSend" disabled>发送</button>
             <button class="composer-tool" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>`}
           </div>

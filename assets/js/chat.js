@@ -1782,11 +1782,11 @@
             ${ios6 ? `<button class="composer-tool ios6-plus" id="plusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
             <div class="composer-input-wrap ios6-capsule">
               <button class="composer-tool ios6-emoji" id="emojiToggle" aria-label="表情">${TP.icon('smile', 21)}</button>
-              <input id="chatInput" type="text" placeholder="${locked ? '聊天已被锁定' : 'iMessage'}" autocomplete="off" ${locked ? 'disabled' : ''}>
+              <input id="chatInput" type="text" placeholder="${locked ? '聊天已被锁定' : 'iMessage'}" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other" ${locked ? 'disabled' : ''}>
             </div>
             <button class="send-btn ios6-send" id="sendBtn" disabled>Send</button>` : `<button class="composer-tool" id="emojiToggle" aria-label="表情">${TP.icon('smile', 23)}</button>
             <div class="composer-input-wrap">
-              <input id="chatInput" type="text" placeholder="${locked ? '聊天已被锁定' : '发消息…'}" autocomplete="off" ${locked ? 'disabled' : ''}>
+              <input id="chatInput" type="text" placeholder="${locked ? '聊天已被锁定' : '发消息…'}" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other" ${locked ? 'disabled' : ''}>
             </div>
             <button class="send-btn" id="sendBtn" disabled>发送</button>
             <button class="composer-tool" id="plusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>`}
