@@ -1090,7 +1090,9 @@ html.ios-safe .call-bg {
 }
 .chat-skin-ios6.no-custom-bubble .message-sent .bubble::before {
   content: '';
+  display: block !important;
   position: absolute;
+  z-index: 2;
   top: 9px;
   right: -5px;
   width: 8px;
@@ -1104,7 +1106,9 @@ html.ios-safe .call-bg {
 }
 .chat-skin-ios6.no-custom-bubble .message-received .bubble::before {
   content: '';
+  display: block !important;
   position: absolute;
+  z-index: 2;
   top: 9px;
   left: -5px;
   width: 8px;
