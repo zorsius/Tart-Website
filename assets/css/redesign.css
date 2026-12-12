@@ -451,7 +451,22 @@
 .listen-mini-avatar { margin-left: -5px; border: 1.5px solid rgba(28, 31, 42, 0.8); border-radius: 50%; }
 .listen-more { font-size: 7px; color: rgba(255, 255, 255, 0.5); margin-left: 2px; }
 .listen-invite-btn { margin-left: 7px; padding: 4px 8px; border-radius: 7px; color: #eaf4ff; background: rgba(255, 255, 255, 0.13); font-size: 7.5px; }
-.listen-leave-btn { display: block; margin: 7px auto 0; font-size: 8px; color: rgba(255, 255, 255, 0.38); }
+.listen-leave-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: min(86%, 260px);
+  margin: 11px auto 2px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff647c, #e63e5c);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 0 6px 16px rgba(230, 62, 92, 0.35);
+}
+.listen-leave-btn:active { transform: scale(0.97); }
 .listen-invite-list { display: flex; flex-direction: column; gap: 4px; }
 .listen-invite-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 2px; border-bottom: 1px solid var(--line); }
 .listen-invite-row > span { display: flex; align-items: center; gap: 8px; font-size: 10px; }

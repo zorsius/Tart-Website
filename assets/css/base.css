@@ -1549,3 +1549,15 @@ html[data-status-style="uniform"] .home-dock-hint {
 .delivery-log-row small { font-size: 8px; color: var(--text-3); }
 
 
+
+/* chat skin picker preview */
+.chat-skin-preview { width: 52px; height: 48px; border-radius: 9px; overflow: hidden; display: flex; flex-direction: column; gap: 3px; padding: 5px; background: #eef1f4; flex: none; }
+.chat-skin-preview i { display: block; height: 7px; border-radius: 999px; }
+.chat-skin-preview.default-skin i:nth-child(1) { width: 26px; margin-left: auto; background: #cfe8d8; }
+.chat-skin-preview.default-skin i:nth-child(2) { width: 30px; background: #e1e4ea; }
+.chat-skin-preview.default-skin i:nth-child(3) { width: 22px; margin-left: auto; background: #cfe8d8; }
+.chat-skin-preview.ios6-skin { background: linear-gradient(#8aa8c9 0 12px, #9aa5ae 12px 100%); }
+.chat-skin-preview.ios6-skin i { border: 1px solid rgba(0,0,0,.22); }
+.chat-skin-preview.ios6-skin i:nth-child(1) { width: 27px; margin-left: auto; background: linear-gradient(#84c4ff,#4f9bef); }
+.chat-skin-preview.ios6-skin i:nth-child(2) { width: 30px; background: #fff; }
+.chat-skin-preview.ios6-skin i:nth-child(3) { width: 22px; margin-left: auto; background: linear-gradient(#84c4ff,#4f9bef); }
