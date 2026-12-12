@@ -483,11 +483,29 @@
     let forcedHeight = 0;
     let fallbackTimer = null;
     const mobileLike = () => window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 760;
+    const activeEditor = () => {
+      const active = document.activeElement;
+      return active && active.closest && active.closest('input, textarea, [contenteditable="true"]');
+    };
+    const resetKeyboardState = () => {
+      forceOpen = false;
+      forcedHeight = 0;
+      clearTimeout(fallbackTimer);
+      root.classList.remove('keyboard-open');
+      root.style.setProperty('--keyboard-height', '0px');
+      root.style.setProperty('--vv-height', `${window.innerHeight || 0}px`);
+      root.style.setProperty('--vv-top', '0px');
+    };
     const update = () => {
+      const editor = activeEditor();
       const rawHeight = vv ? vv.height : window.innerHeight;
       const top = vv ? vv.offsetTop : 0;
       const layoutHeight = window.innerHeight || rawHeight;
       const keyboard = Math.max(0, layoutHeight - rawHeight - top);
+      if (!editor) {
+        resetKeyboardState();
+        return;
+      }
       const open = forceOpen || keyboard > 110 || (vv && rawHeight < layoutHeight - 140);
       const minHeight = Math.min(layoutHeight, 320);
       const height = Math.max(minHeight, Math.min(layoutHeight, forcedHeight || rawHeight));
@@ -541,7 +559,22 @@
       }, 260);
     });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) { forceOpen = false; forcedHeight = 0; schedule(120); }
+      if (document.hidden) {
+        // Android Edge can keep the old visualViewport height and focused
+        // input after returning from background, leaving a blank keyboard
+        // area. Drop focus and the stale keyboard state while hidden.
+        const active = activeEditor();
+        if (active && active.blur) active.blur();
+        resetKeyboardState();
+      } else {
+        if (!activeEditor()) resetKeyboardState();
+        schedule(120);
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      const active = activeEditor();
+      if (active && active.blur) active.blur();
+      resetKeyboardState();
     });
     update();
   }

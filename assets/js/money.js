@@ -327,11 +327,8 @@
     const amount = TP.util.randomInt(10, 10000);
     contact.lastTransferAt = Date.now();
     await TP.db.put('contacts', contact);
-    await addMoney(amount, `${contact.userRemark || contact.name} 的转账`, { source: 'transfer', contactId: contact.id });
-    if (TP.chatEngine?.addSystem) {
-      await TP.chatEngine.addSystem(contact.id, `💸 ${contact.userRemark || contact.name} 向你转账 ${money(amount)}，已存入钱包。`).catch(() => {});
-    }
-    return true;
+    const message = await TP.chatEngine?.sendRoleTransfer?.(contact.id, amount, '');
+    return !!message;
   }
 
   TP.money = {

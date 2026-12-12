@@ -314,6 +314,31 @@
     }, delay);
   }
 
+  async function sendRoleTransfer(contactId, amount, note = '') {
+    const contact = await TP.db.get('contacts', contactId).catch(() => null);
+    if (!contact || !TP.money) return null;
+    return createRoleMessage(contact, {
+      type: 'transfer', text: '转账',
+      meta: { transfer: { amount: Math.max(1, Math.round(Number(amount) || 0)), note, status: 'pending', from: 'role', to: 'user' } }
+    });
+  }
+
+  async function resolveRoleTransfer(messageId, accept) {
+    const message = await TP.db.get('messages', messageId).catch(() => null);
+    if (!message || message.type !== 'transfer') return false;
+    const transfer = message.meta?.transfer;
+    if (!transfer || transfer.from !== 'role' || transfer.status !== 'pending') return false;
+    transfer.status = accept ? 'accepted' : 'returned';
+    message.meta = { ...(message.meta || {}), transfer };
+    await TP.db.put('messages', message);
+    if (accept && TP.money) {
+      const contact = await TP.db.get('contacts', message.contactId).catch(() => null);
+      await TP.money.addMoney(transfer.amount, `角色转账 · ${contact?.userRemark || contact?.name || '角色'}`, { source: 'transfer', messageId });
+    }
+    window.dispatchEvent(new CustomEvent('tp:chat-message-updated', { detail: message }));
+    return true;
+  }
+
   async function createRoleMessage(contact, payload) {
     // A user lock blocks every normal role message, including delayed replies,
     // proactive messages and sticker/emoji follow-ups. System unlock requests
@@ -1278,8 +1303,10 @@
     let body;
     if (message.type === 'transfer') {
       const transfer = message.meta?.transfer || {};
-      const statusText = transfer.status === 'accepted' ? '已收下' : transfer.status === 'returned' ? '已退还' : '待对方确认';
-      body = `<div class="transfer-bubble"><div class="transfer-bubble-top"><span class="transfer-bubble-icon">${TP.icon('wallet', 20)}</span><strong>转账</strong><span class="transfer-bubble-status">${esc(statusText)}</span></div><div class="transfer-bubble-amount">${TP.money?.money?.(transfer.amount) || `¥${transfer.amount || 0}`}</div><div class="transfer-bubble-note">${esc(transfer.note || '微信转账')}</div></div>`;
+      const statusText = transfer.status === 'accepted' ? '已收下' : transfer.status === 'returned' ? '已退还' : transfer.from === 'role' ? '待你确认' : '待对方确认';
+      const incomingActions = transfer.from === 'role' && transfer.status === 'pending'
+        ? `<div class="transfer-actions"><button data-transfer-accept="${escAttr(message.id)}">收下</button><button data-transfer-return="${escAttr(message.id)}">退还</button></div>` : '';
+      body = `<div class="transfer-bubble"><div class="transfer-bubble-top"><span class="transfer-bubble-icon">${TP.icon('wallet', 20)}</span><strong>转账</strong><span class="transfer-bubble-status">${esc(statusText)}</span></div><div class="transfer-bubble-amount">${TP.money?.money?.(transfer.amount) || `¥${transfer.amount || 0}`}</div><div class="transfer-bubble-note">${esc(transfer.note || '微信转账')}</div>${incomingActions}</div>`;
     } else if (message.type === 'redpacket') {
       const packet = message.meta?.redpacket || {};
       body = `<div class="redpacket-bubble"><div class="transfer-bubble-top"><span class="transfer-bubble-icon">${TP.icon('gift', 20)}</span><strong>${packet.type === 'exclusive' ? '专属红包' : '手气红包'}</strong><span class="transfer-bubble-status">${packet.done ? '已抢完' : '待领取'}</span></div><div class="transfer-bubble-amount">${TP.money?.money?.(packet.total) || ''}</div><div class="transfer-bubble-note">${esc(packet.note || '恭喜发财，大吉大利')}</div></div>`;
@@ -1972,6 +1999,15 @@
         });
       }
       bindLockButtons(root);
+      root.addEventListener('click', async (e) => {
+        const accept = e.target.closest('[data-transfer-accept]');
+        const decline = e.target.closest('[data-transfer-return]');
+        if (!accept && !decline) return;
+        const button = accept || decline;
+        button.disabled = true;
+        const ok = await TP.chatEngine.resolveRoleTransfer(button.dataset.transferAccept || button.dataset.transferReturn, !!accept);
+        if (!ok) button.disabled = false;
+      });
 
       function updateCountdowns() {
         let expired = false;
@@ -3275,6 +3311,8 @@
     requestUserLockUnlock,
     resolveUserLockUnlock,
     sendUserLockNote,
+    sendRoleTransfer,
+    resolveRoleTransfer,
     isChatLocked,
     proactive,
     requestAvatarChange,
