@@ -444,6 +444,23 @@
           </section>
 
           <section class="setting-group">
+            <h2 class="group-title">聊天窗口美化</h2>
+            <div class="theme-mode-grid chat-skin-grid">
+              <button class="theme-mode-card ${(s.chatSkin || 'default') === 'default' ? 'selected' : ''}" data-chat-skin="default">
+                <span class="chat-skin-preview default-skin"><i></i><i></i><i></i></span>
+                <span class="material-copy"><strong>初始页面美化</strong><small>当前清爽的聊天气泡与输入栏</small></span>
+                <span class="choice-check">${TP.icon('check', 12)}</span>
+              </button>
+              <button class="theme-mode-card ${s.chatSkin === 'ios6' ? 'selected' : ''}" data-chat-skin="ios6">
+                <span class="chat-skin-preview ios6-skin"><i></i><i></i><i></i></span>
+                <span class="material-copy"><strong>仿 iOS6</strong><small>蓝色玻璃顶栏、胶囊输入栏和经典气泡</small></span>
+                <span class="choice-check">${TP.icon('check', 12)}</span>
+              </button>
+            </div>
+            <p class="group-note">同时作用于角色聊天和群聊；角色填写过自定义气泡 CSS 时仍优先显示自定义气泡。</p>
+          </section>
+
+          <section class="setting-group">
             <h2 class="group-title">系统文字颜色</h2>
             <div class="system-text-palette" data-choice-group="text">
               <button class="text-color-option ${currentTextColor === 'auto' ? 'selected' : ''}" data-text-color="auto">
@@ -543,6 +560,7 @@
       const draft = {
         theme: TP.settings.theme || 'system',
         systemTextColor: TP.settings.systemTextColor || 'auto',
+        chatSkin: TP.settings.chatSkin === 'ios6' ? 'ios6' : 'default',
         appWheelSide: TP.settings.appWheelSide === 'right' ? 'right' : 'left',
         wallpaper: TP.settings.wallpaper,
         lockWallpaper: TP.settings.lockWallpaper,
@@ -569,6 +587,12 @@
         btn.addEventListener('click', () => {
           draft.appWheelSide = btn.dataset.wheelSide === 'right' ? 'right' : 'left';
           select('[data-wheel-side]', 'wheelSide', draft.appWheelSide);
+        });
+      });
+      root.querySelectorAll('[data-chat-skin]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          draft.chatSkin = btn.dataset.chatSkin === 'ios6' ? 'ios6' : 'default';
+          select('[data-chat-skin]', 'chatSkin', draft.chatSkin);
         });
       });
       root.querySelector('#clearFontCss')?.addEventListener('click', () => { root.querySelector('#fontCss').value = ''; });
@@ -689,6 +713,7 @@
         await TP.theme.updateSettings({
           theme: draft.theme,
           systemTextColor: draft.systemTextColor,
+          chatSkin: draft.chatSkin,
           appWheelSide: draft.appWheelSide,
           wallpaper: draft.wallpaper,
           lockWallpaper: draft.lockWallpaper,

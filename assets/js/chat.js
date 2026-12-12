@@ -1718,10 +1718,11 @@
         ? `<style id="chatBubbleCustomCss">${bubbleCssText(contact.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>`
         : '';
       const themeFlags = bubbleThemeFlags(contact.bubbleCss);
-      const html = `<div class="app-view chat-view hb-chat-page ${locked ? 'chat-locked' : ''}" ${customBg} ${themeFlags}>
+      const ios6 = TP.settings.chatSkin === 'ios6';
+      const html = `<div class="app-view chat-view hb-chat-page chat-skin-${ios6 ? 'ios6' : 'default'} ${contact.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${locked ? 'chat-locked' : ''}" ${customBg} ${themeFlags}>
         ${customBubbleStyle}
         <header class="chat-navbar tart-glass">
-          <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回">${TP.icon('chevron-left', 27)}</button></div>
+          <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回"><span class="chat-back-label">Messages</span>${TP.icon('chevron-left', 27)}</button></div>
           <button class="chat-title" id="chatTitle">
             <strong>${esc(displayName(contact))}</strong>
             <small>${esc(contact.relation || '联系人')} · ${contact.behavior?.proactive ? '主动发言中' : '安静陪伴'}</small>
@@ -1729,7 +1730,7 @@
           <div class="chat-nav-right">
             <button class="chat-call-btn" id="chatVoiceCall" aria-label="语音通话">${TP.icon('phone', 19)}</button>
             <button class="chat-call-btn" id="chatVideoCall" aria-label="视频通话">${TP.icon('video', 20)}</button>
-            <button class="chat-more" id="chatMore" aria-label="更多">${TP.icon('ellipsis', 24)}</button>
+            <button class="chat-more" id="chatMore" aria-label="更多"><span class="chat-more-label">Edit</span>${TP.icon('ellipsis', 24)}</button>
           </div>
         </header>
         ${lock ? lockBannerHTML(lock) : ''}
@@ -1749,12 +1750,17 @@
             <button class="quote-close" id="quoteClose" aria-label="取消引用">${TP.icon('x', 16)}</button>
           </div>
           <div class="chat-composer">
-            <button class="composer-tool" id="emojiToggle" aria-label="表情">${TP.icon('smile', 23)}</button>
+            ${ios6 ? `<button class="composer-tool ios6-plus" id="plusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
+            <div class="composer-input-wrap ios6-capsule">
+              <button class="composer-tool ios6-emoji" id="emojiToggle" aria-label="表情">${TP.icon('smile', 21)}</button>
+              <input id="chatInput" type="text" placeholder="${locked ? '聊天已被锁定' : 'iMessage'}" autocomplete="off" ${locked ? 'disabled' : ''}>
+            </div>
+            <button class="send-btn ios6-send" id="sendBtn" disabled>Send</button>` : `<button class="composer-tool" id="emojiToggle" aria-label="表情">${TP.icon('smile', 23)}</button>
             <div class="composer-input-wrap">
               <input id="chatInput" type="text" placeholder="${locked ? '聊天已被锁定' : '发消息…'}" autocomplete="off" ${locked ? 'disabled' : ''}>
             </div>
             <button class="send-btn" id="sendBtn" disabled>发送</button>
-            <button class="composer-tool" id="plusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
+            <button class="composer-tool" id="plusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>`}
           </div>
           <div class="chat-panel" id="emojiPanel" hidden>
             <div class="panel-tabs">
@@ -2498,13 +2504,8 @@
           title: contact.name,
           options: [
             { label: '角色行为设置', icon: 'sliders', value: 'behavior', sub: '回复概率 · 速度 · 查手机' },
-            { label: '自定义气泡 CSS', icon: 'edit', value: 'bubblecss', sub: contact.bubbleCss ? '已应用' : '可选' },
             { label: '输入栏文字颜色', icon: 'palette', value: 'composerColor', sub: contact.composerColor ? '已应用' : '可选' },
-            { label: '聊天背景', icon: 'image', value: 'background' },
             { label: '查看 TA 的朋友圈', icon: 'camera', value: 'moments' },
-            { label: '更换头像', icon: 'user', value: 'avatar' },
-            { label: '问卷调查', icon: 'survey', value: 'survey' },
-            { label: '让 TA 改备注', icon: 'pen', value: 'remark' },
             { label: fresh.behavior?.phoneCheck ? '让 TA 查手机' : '查手机（未开启）', icon: 'shield', value: 'phone' },
             { label: '清空聊天记录', icon: 'trash', value: 'clear', danger: true }
           ]

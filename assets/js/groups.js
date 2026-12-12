@@ -845,12 +845,13 @@
       const bg = groupBg ? `style="--chat-bg-image:url('${escAttr(groupBg)}')"` : '';
       const bubbleStyle = group.bubbleCss ? `<style id="groupBubbleCustomCss">${forceGroupBubbleCss(group.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>` : '';
       const themeFlags = groupThemeFlags(group.bubbleCss);
-      const html = `<div class="app-view chat-view hb-chat-page group-chat-view" ${bg} ${themeFlags}>
+      const ios6 = TP.settings.chatSkin === 'ios6';
+      const html = `<div class="app-view chat-view hb-chat-page group-chat-view chat-skin-${ios6 ? 'ios6' : 'default'} ${group.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'}" ${bg} ${themeFlags}>
         ${bubbleStyle}
         <header class="chat-navbar tart-glass">
-          <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回">${TP.icon('chevron-left', 27)}</button></div>
+          <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回"><span class="chat-back-label">Messages</span>${TP.icon('chevron-left', 27)}</button></div>
           <button class="chat-title" id="groupTitle"><strong>${esc(group.name)}</strong><small>群聊 · ${members.length} 位角色</small></button>
-          <div class="chat-nav-right"><button class="chat-call-btn" id="groupVoiceCall" aria-label="群语音通话">${TP.icon('phone', 19)}</button><button class="chat-call-btn" id="groupVideoCall" aria-label="群视频通话">${TP.icon('video', 20)}</button><button class="chat-more" id="groupMore" aria-label="群聊信息">${TP.icon('ellipsis', 24)}</button></div>
+          <div class="chat-nav-right"><button class="chat-call-btn" id="groupVoiceCall" aria-label="群语音通话">${TP.icon('phone', 19)}</button><button class="chat-call-btn" id="groupVideoCall" aria-label="群视频通话">${TP.icon('video', 20)}</button><button class="chat-more" id="groupMore" aria-label="群聊信息"><span class="chat-more-label">Edit</span>${TP.icon('ellipsis', 24)}</button></div>
         </header>
         ${group.announcement ? `<div class="group-announcement">${TP.icon('pin', 13)} <span>${esc(group.announcement)}</span></div>` : ''}
         <div class="chat-scroll" id="groupChatScroll"><div class="chat-messages" id="groupMessages">${body}</div><div class="chat-scroll-anchor"></div></div>
@@ -862,10 +863,15 @@
             <button class="quote-close" id="groupQuoteClose" aria-label="取消引用">${TP.icon('x', 16)}</button>
           </div>
           <div class="chat-composer">
-            <button class="composer-tool" id="groupEmojiToggle" aria-label="表情">${TP.icon('smile', 23)}</button>
+            ${ios6 ? `<button class="composer-tool ios6-plus" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
+            <div class="composer-input-wrap ios6-capsule">
+              <button class="composer-tool ios6-emoji" id="groupEmojiToggle" aria-label="表情">${TP.icon('smile', 21)}</button>
+              <input id="groupInput" type="text" placeholder="iMessage" autocomplete="off">
+            </div>
+            <button class="send-btn ios6-send" id="groupSend" disabled>Send</button>` : `<button class="composer-tool" id="groupEmojiToggle" aria-label="表情">${TP.icon('smile', 23)}</button>
             <div class="composer-input-wrap"><input id="groupInput" type="text" placeholder="发消息到群聊…" autocomplete="off"></div>
             <button class="send-btn" id="groupSend" disabled>发送</button>
-            <button class="composer-tool" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
+            <button class="composer-tool" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>`}
           </div>
           <div class="chat-panel" id="groupEmojiPanel" hidden>
             <div class="panel-tabs"><button class="active" data-group-emoji-tab="emoji">表情</button><button data-group-emoji-tab="stickers">贴纸</button><span class="panel-tip">用户专属字卡库</span></div>

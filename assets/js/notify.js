@@ -1,6 +1,7 @@
 (function () {
   const TP = window.TP;
-  const state = { audio: null, audioUrl: null, pipVideo: null, pipStream: null, armed: false, sw: null, alertCtx: null, lastSoundAt: 0 };
+  const state = { audio: null, audioUrl: null, pipVideo: null, pipStream: null, armed: false, sw: null, alertCtx: null, lastSoundAt: 0, keepAliveTimer: null };
+  const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   function registerSW() {
     if (!('serviceWorker' in navigator)) return Promise.resolve(null);
@@ -44,6 +45,7 @@
   }
 
   function stopKeepAlive() {
+    if (state.keepAliveTimer) { clearInterval(state.keepAliveTimer); state.keepAliveTimer = null; }
     if (state.audio) {
       try { state.audio.pause(); } catch (_) {}
       try { state.audio.remove(); } catch (_) {}
@@ -74,6 +76,11 @@
         document.body.appendChild(audio);
         state.audio = audio;
         await audio.play().catch(() => {});
+        // Android Edge may pause the keepalive media when backgrounded. A
+        // single low-frequency watchdog keeps the notification channel alive.
+        state.keepAliveTimer = setInterval(() => {
+          if (document.hidden && state.audio?.paused) state.audio.play().catch(() => {});
+        }, 15000);
       } catch (_) {}
       return;
     }
@@ -159,6 +166,8 @@
   }
 
   function playNotificationSound() {
+    // iOS 使用系统通知自有提示音，网页不要叠加第二层声音。
+    if (isIOS()) return;
     if (Date.now() - state.lastSoundAt < 700) return;
     state.lastSoundAt = Date.now();
     try {
