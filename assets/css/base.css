@@ -1478,19 +1478,69 @@ html[data-status-style="uniform"] .home-dock-hint {
 .shop-item-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; }
 .shop-item-foot b { font-size: 11px; color: #a9772f; }
 .wallet-actions { display: flex; justify-content: center; gap: 8px; }
-.bubble-transfer, .bubble-redpacket {
+.transfer-bubble, .redpacket-bubble {
   display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 150px;
+  flex-direction: column;
+  gap: 4px;
+  width: 205px;
+  padding: 11px 12px;
+  border-radius: 10px;
   background: linear-gradient(145deg, #f6c35d, #e19a38) !important;
   color: #5a3510 !important;
-  border-radius: 12px;
+  box-shadow: none !important;
+  border: 0 !important;
 }
-.bubble-redpacket { background: linear-gradient(145deg, #f08a8a, #d84c55) !important; color: #fff !important; flex-wrap: wrap; }
-.transfer-icon { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.35); flex: none; }
-.transfer-copy { display: flex; flex-direction: column; gap: 2px; }
-.transfer-copy strong { font-size: 13px; }
-.transfer-copy small { font-size: 8px; opacity: 0.72; }
-.redpacket-claims { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 8px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.25); font-size: 8px; }
+.redpacket-bubble { background: linear-gradient(145deg, #f08a8a, #d84c55) !important; color: #fff !important; }
+.transfer-bubble-top { display: flex; align-items: center; gap: 6px; font-size: 10px; }
+.transfer-bubble-icon { width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.35); }
+.transfer-bubble-status { margin-left: auto; font-size: 8px; opacity: 0.72; }
+.transfer-bubble-amount { font: 600 22px/1.1 var(--font-serif); }
+.transfer-bubble-note { font-size: 8px; opacity: 0.72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.redpacket-claims { display: flex; flex-wrap: wrap; gap: 4px 8px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.25); font-size: 8px; }
+.wx-transfer-sheet .modal-card, .wx-transfer-sheet.sheet-card { border-radius: 18px 18px 0 0; }
+.wx-transfer-compose { display: flex; flex-direction: column; gap: 14px; padding: 6px 2px 4px; }
+.wx-transfer-person { display: flex; align-items: center; gap: 10px; }
+.wx-transfer-person > div { display: flex; flex-direction: column; gap: 3px; }
+.wx-transfer-person strong { font-size: 13px; }
+.wx-transfer-person small { font-size: 9px; color: var(--text-3); }
+.wx-transfer-amount-row { display: flex; align-items: baseline; gap: 5px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.wx-transfer-amount-row span { font: 600 24px/1 var(--font-serif); }
+.wx-transfer-amount-row input { flex: 1; min-width: 0; border: 0; background: transparent; font: 600 34px/1.2 var(--font-serif); color: var(--text); outline: none; }
+.wx-transfer-note { border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 8px 0; font-size: 11px; outline: none; color: var(--text); }
+.shop-category { padding: 0 12px 16px; }
+.shop-category-title { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; padding-left: 3px; font-size: 12px; }
+.shop-category-title small { color: var(--text-3); font-size: 8px; font-weight: 400; }
+.alipay-wallet-card {
+  margin: 16px 14px;
+  padding: 18px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #1677ff, #0d56c9);
+  color: #fff;
+  box-shadow: 0 14px 30px rgba(13, 86, 201, 0.24);
+}
+.alipay-card-head { display: flex; justify-content: space-between; font-size: 10px; opacity: 0.88; }
+.alipay-card-head small { font-size: 7px; letter-spacing: 1px; opacity: 0.7; }
+.alipay-asset-label { display: block; margin-top: 20px; font-size: 9px; opacity: 0.74; }
+.alipay-balance { display: block; margin: 4px 0 17px; font: 600 38px/1.05 var(--font-serif); }
+.alipay-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 8.5px; opacity: 0.9; }
+.alipay-shop-btn { padding: 6px 9px; border-radius: 999px; background: rgba(255,255,255,0.18); color: #fff; font-size: 9px; display: inline-flex; align-items: center; gap: 4px; }
+.alipay-ledger { padding: 4px 14px 20px; }
+.alipay-ledger-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.alipay-ledger-head h2 { margin: 0; font-size: 14px; }
+.alipay-ledger-head div { display: flex; gap: 9px; font-size: 8px; }
+.alipay-day h3 { margin: 12px 2px 6px; font-size: 9px; font-weight: 500; color: var(--text-3); }
+.alipay-tx { display: flex; align-items: center; gap: 9px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.alipay-tx-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.alipay-tx-copy strong { font-size: 10px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alipay-tx-copy small { font-size: 8px; color: var(--text-3); }
+.alipay-tx b { font-size: 11px; white-space: nowrap; }
+.delivery-event-dot { width: 7px; height: 7px; border-radius: 50%; background: #d9852f; flex: none; }
+.delivery-event-row { align-items: flex-start; }
+.delivery-event-row .money-row-main strong { font-weight: 400; line-height: 1.55; }
+.delivery-log-list { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; }
+.delivery-log-row { padding: 9px 10px; border-radius: 11px; background: var(--bg-elev); border: 1px solid var(--line); }
+.delivery-log-row span { font-size: 8px; color: #d9852f; font-weight: 600; }
+.delivery-log-row p { margin: 4px 0; font-size: 11px; line-height: 1.55; }
+.delivery-log-row small { font-size: 8px; color: var(--text-3); }
+
 
