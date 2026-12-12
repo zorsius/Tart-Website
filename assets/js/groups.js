@@ -25,10 +25,10 @@
     const label = packet.type === 'exclusive' ? '专属红包' : '手气红包';
     const target = packet.targetName ? ` · 给 ${packet.targetName}` : '';
     const remaining = Number(packet.total || 0) - claims.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
-    return `<div class="bubble bubble-redpacket">
-      <div class="transfer-icon">${TP.icon('gift', 20)}</div>
-      <div class="transfer-copy"><strong>${esc(label)}${esc(target)}</strong>
-        <small>${packet.done ? '已抢完' : `剩余 ${TP.money?.money?.(Math.max(0, remaining)) || ''}`} · 共 ${TP.money?.money?.(packet.total) || ''}</small></div>
+    return `<div class="redpacket-bubble">
+      <div class="transfer-bubble-top"><span class="transfer-bubble-icon">${TP.icon('gift', 20)}</span><strong>${esc(label)}${esc(target)}</strong><span class="transfer-bubble-status">${packet.done ? '已抢完' : '待领取'}</span></div>
+      <div class="transfer-bubble-amount">${TP.money?.money?.(packet.total) || ''}</div>
+      <div class="transfer-bubble-note">${esc(packet.note || '恭喜发财，大吉大利')}</div>
       ${claims.length ? `<div class="redpacket-claims">${claims.map(c => `<span>${esc(c.name)} ${TP.money?.money?.(c.amount) || ''}</span>`).join('')}</div>` : ''}
     </div>`;
   }

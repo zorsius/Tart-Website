@@ -1278,11 +1278,11 @@
     let body;
     if (message.type === 'transfer') {
       const transfer = message.meta?.transfer || {};
-      const statusText = transfer.status === 'accepted' ? '已收下' : transfer.status === 'returned' ? '已退还' : '等待对方确认';
-      body = `<div class="bubble bubble-transfer"><div class="transfer-icon">${TP.icon('wallet', 20)}</div><div class="transfer-copy"><strong>${TP.money?.money?.(transfer.amount) || `¥${transfer.amount || 0}`}</strong><small>${esc(statusText)}${transfer.note ? ` · ${esc(transfer.note)}` : ''}</small></div></div>`;
+      const statusText = transfer.status === 'accepted' ? '已收下' : transfer.status === 'returned' ? '已退还' : '待对方确认';
+      body = `<div class="transfer-bubble"><div class="transfer-bubble-top"><span class="transfer-bubble-icon">${TP.icon('wallet', 20)}</span><strong>转账</strong><span class="transfer-bubble-status">${esc(statusText)}</span></div><div class="transfer-bubble-amount">${TP.money?.money?.(transfer.amount) || `¥${transfer.amount || 0}`}</div><div class="transfer-bubble-note">${esc(transfer.note || '微信转账')}</div></div>`;
     } else if (message.type === 'redpacket') {
       const packet = message.meta?.redpacket || {};
-      body = `<div class="bubble bubble-redpacket"><div class="transfer-icon">${TP.icon('gift', 20)}</div><div class="transfer-copy"><strong>${packet.type === 'exclusive' ? '专属红包' : '手气红包'}</strong><small>${esc(packet.opened ? '已领取' : '点击查看')} · ${TP.money?.money?.(packet.total) || ''}</small></div></div>`;
+      body = `<div class="redpacket-bubble"><div class="transfer-bubble-top"><span class="transfer-bubble-icon">${TP.icon('gift', 20)}</span><strong>${packet.type === 'exclusive' ? '专属红包' : '手气红包'}</strong><span class="transfer-bubble-status">${packet.done ? '已抢完' : '待领取'}</span></div><div class="transfer-bubble-amount">${TP.money?.money?.(packet.total) || ''}</div><div class="transfer-bubble-note">${esc(packet.note || '恭喜发财，大吉大利')}</div></div>`;
     } else if (message.type === 'image' && message.imageUrl) {
       body = `<div class="bubble bubble-media"><img class="chat-image-img" src="${escAttr(message.imageUrl)}" alt="聊天图片" loading="lazy"><div class="bubble-caption">${esc(message.text || '')}</div>${quote}</div>`;
     } else if (message.type === 'sticker') {
@@ -3045,12 +3045,13 @@
         if (!TP.money) { TP.ui.toast('钱包尚未加载', { type: 'error' }); return; }
         const handle = TP.ui.sheet({
           title: '转账',
-          subtitle: `从钱包转给 ${displayName(contact)}。对方有 50% 概率收下，也可能退还。`,
-          body: `<div class="form-stack">
-            <label class="field"><span>金额（元）</span><input id="transferAmount" type="number" inputmode="numeric" min="1" max="999999" placeholder="输入金额"></label>
-            <label class="field"><span>备注</span><input id="transferNote" maxlength="40" placeholder="可选"></label>
+          className: 'wx-transfer-sheet',
+          body: `<div class="wx-transfer-compose">
+            <div class="wx-transfer-person">${TP.ui.avatar(contact, 46)}<div><strong>转账给 ${esc(displayName(contact))}</strong><small>对方有 50% 概率收下或退还</small></div></div>
+            <div class="wx-transfer-amount-row"><span>¥</span><input id="transferAmount" type="number" inputmode="numeric" min="1" max="999999" placeholder="0.00"></div>
+            <input class="wx-transfer-note" id="transferNote" maxlength="40" placeholder="添加转账说明">
           </div>`,
-          footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="sendTransfer">确认转账</button>`
+          footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="sendTransfer">转账</button>`
         });
         handle.card.querySelector('#sendTransfer').addEventListener('click', async () => {
           const amount = Math.round(Number(handle.card.querySelector('#transferAmount').value));

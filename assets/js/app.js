@@ -360,6 +360,7 @@
     }
 
     if (TP.money) {
+      try { await TP.money.processDelivery(); } catch (err) { console.warn('Delivery tick failed:', err); }
       try { await TP.money.processGifts(); } catch (err) { console.warn('Gift delivery tick failed:', err); }
       try { await TP.money.maybeCharacterGift(contacts); } catch (err) { console.warn('Character gift tick failed:', err); }
       for (const contact of contacts) {
