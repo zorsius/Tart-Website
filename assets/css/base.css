@@ -1496,6 +1496,9 @@ html[data-status-style="uniform"] .home-dock-hint {
 .transfer-bubble-status { margin-left: auto; font-size: 8px; opacity: 0.72; }
 .transfer-bubble-amount { font: 600 22px/1.1 var(--font-serif); }
 .transfer-bubble-note { font-size: 8px; opacity: 0.72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.transfer-actions { display: flex; gap: 7px; margin-top: 5px; }
+.transfer-actions button { flex: 1; height: 26px; border-radius: 7px; background: rgba(255,255,255,0.68); color: #5a3510; font-size: 9px; font-weight: 600; }
+.transfer-actions button:last-child { background: rgba(255,255,255,0.28); }
 .redpacket-claims { display: flex; flex-wrap: wrap; gap: 4px 8px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.25); font-size: 8px; }
 .wx-transfer-sheet .modal-card, .wx-transfer-sheet.sheet-card { border-radius: 18px 18px 0 0; }
 .wx-transfer-compose { display: flex; flex-direction: column; gap: 14px; padding: 6px 2px 4px; }
