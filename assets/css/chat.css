@@ -1081,12 +1081,12 @@ html.ios-safe .call-bg {
 }
 .chat-skin-ios6.no-custom-bubble .message-sent .bubble {
   color: #111 !important;
-  background: #2B7BF0 !important;
-  border-color: rgba(24, 82, 164, .62);
+  background: #82BAFF !important;
+  border-color: rgba(67, 130, 190, .55);
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.45),
-    inset 0 -8px 16px rgba(16, 67, 145, .12),
-    0 1px 2px rgba(20, 55, 110, .24);
+    inset 0 1px 0 rgba(255,255,255,.6),
+    inset 0 -8px 16px rgba(70, 125, 180, .12),
+    0 1px 2px rgba(40, 85, 135, .2);
 }
 .chat-skin-ios6.no-custom-bubble .message-sent .bubble::before {
   content: '';
@@ -1211,8 +1211,8 @@ html.ios-safe .call-bg {
 
 /* iOS6 sent bubble fallback: do not depend on .message-sent or .no-custom-bubble */
 .chat-skin-ios6:not(.has-custom-bubble) .msg-row.mine .bubble.message {
-  background: #2B7BF0 !important;
-  background-color: #2B7BF0 !important;
+  background: #82BAFF !important;
+  background-color: #82BAFF !important;
   color: #111 !important;
-  border-color: rgba(24, 82, 164, .62);
+  border-color: rgba(67, 130, 190, .55);
 }
