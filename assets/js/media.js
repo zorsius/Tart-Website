@@ -3,21 +3,37 @@
   const { esc, escAttr, uid, formatDate } = TP.util;
 
   /* ================= Photos ================= */
+  function photoGroupsHTML(photos) {
+    const groups = new Map();
+    photos.forEach(photo => {
+      const d = new Date(photo.createdAt);
+      const key = `${d.getFullYear()}年${d.getMonth() + 1}月`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(photo);
+    });
+    return Array.from(groups.entries()).map(([label, list]) => `<section class="photo-group" data-photo-group>
+      <h2 class="photo-group-title">${esc(label)}</h2>
+      <div class="photo-grid">${list.map(photo => `<button class="photo-item" data-photo-id="${escAttr(photo.id)}" data-fav="${photo.favorite ? '1' : '0'}">
+        <img src="${escAttr(photo.dataUrl)}" alt="${escAttr(photo.title || '照片')}" loading="lazy" decoding="async">
+        ${photo.favorite ? `<span class="photo-fav">${TP.icon('heart-fill', 13)}</span>` : ''}
+      </button>`).join('')}</div>
+    </section>`).join('');
+  }
+
+  const PHOTO_PAGE_SIZE = 30;
+
   TP.screens.photos = {
     async render() {
-      const photos = (await TP.db.all('photos')).sort((a, b) => b.createdAt - a.createdAt);
-      const groups = new Map();
-      photos.forEach(photo => {
-        const d = new Date(photo.createdAt);
-        const key = `${d.getFullYear()}年${d.getMonth() + 1}月`;
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(photo);
-      });
+      const [photos, total] = await Promise.all([
+        TP.db.photosBefore(Number.POSITIVE_INFINITY, PHOTO_PAGE_SIZE),
+        TP.db.count('photos')
+      ]);
+      photos.sort((a, b) => b.createdAt - a.createdAt);
       const html = `<div class="app-view photos-view">
         ${TP.ui.navbar('相册', { back: true, right: `<button class="nav-icon-btn" id="importPhotos" aria-label="导入照片">${TP.icon('plus', 22)}</button>` })}
         <div class="screen-scroll photos-scroll">
           <header class="photos-header">
-            <div><span class="eyebrow">MY GALLERY</span><h1>所有照片</h1><p>${photos.length} 张照片 · ${photos.filter(p => p.favorite).length} 张收藏</p></div>
+            <div><span class="eyebrow">MY GALLERY</span><h1>所有照片</h1><p>${total} 张照片 · ${photos.filter(p => p.favorite).length} 张收藏已加载</p></div>
             <button class="photos-import-card" id="importPhotosHero">
               <span>${TP.icon('plus', 20)}</span>
               <strong>导入照片</strong>
@@ -27,13 +43,8 @@
             <button class="active" data-photo-filter="all">全部</button>
             <button data-photo-filter="favorite">${TP.icon('heart', 14)} 收藏</button>
           </div>
-          ${photos.length ? Array.from(groups.entries()).map(([label, list]) => `<section class="photo-group" data-photo-group>
-            <h2 class="photo-group-title">${esc(label)}</h2>
-            <div class="photo-grid">${list.map(photo => `<button class="photo-item" data-photo-id="${escAttr(photo.id)}" data-fav="${photo.favorite ? '1' : '0'}">
-              <img src="${escAttr(photo.dataUrl)}" alt="${escAttr(photo.title || '照片')}" loading="lazy">
-              ${photo.favorite ? `<span class="photo-fav">${TP.icon('heart-fill', 13)}</span>` : ''}
-            </button>`).join('')}</div>
-          </section>`).join('') : TP.ui.emptyState('photos', '相册还是空的', '导入一些照片，把日子留在画面里。', `<button class="btn btn-primary btn-sm" id="emptyImportPhotos">导入照片</button>`)}
+          <div id="photoGroups">${photos.length ? photoGroupsHTML(photos) : TP.ui.emptyState('photos', '相册还是空的', '导入一些照片，把日子留在画面里。', `<button class="btn btn-primary btn-sm" id="emptyImportPhotos">导入照片</button>`)}</div>
+          ${total > photos.length ? `<button class="btn btn-secondary btn-block" id="loadMorePhotos" data-oldest="${photos.length ? photos[photos.length - 1].createdAt : ''}">加载更多照片（剩余 ${total - photos.length} 张）</button>` : ''}
           <p class="photos-foot">照片仅保存在本机 · 支持从相册或本地文件导入</p>
           <div class="settings-bottom-space"></div>
         </div>
@@ -70,6 +81,32 @@
       root.querySelector('#importPhotosHero').addEventListener('click', importPhotos);
       root.querySelector('#emptyImportPhotos')?.addEventListener('click', importPhotos);
 
+      root.querySelector('#loadMorePhotos')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        const oldest = Number(button.dataset.oldest) || Number.POSITIVE_INFINITY;
+        const next = await TP.db.photosBefore(oldest, PHOTO_PAGE_SIZE);
+        next.sort((a, b) => b.createdAt - a.createdAt);
+        const container = root.querySelector('#photoGroups');
+        if (container) container.insertAdjacentHTML('beforeend', photoGroupsHTML(next));
+        const activeFilter = root.querySelector('[data-photo-filter].active')?.dataset.photoFilter;
+        if (activeFilter === 'favorite') {
+          next.forEach(photo => {
+            if (photo.favorite) return;
+            const el = root.querySelector(`[data-photo-id="${photo.id}"]`);
+            if (el) el.hidden = true;
+          });
+        }
+        const total = await TP.db.count('photos');
+        const loaded = root.querySelectorAll('.photo-item').length;
+        if (next.length && loaded < total) {
+          button.dataset.oldest = next[next.length - 1].createdAt;
+          button.textContent = `加载更多照片（剩余 ${total - loaded} 张）`;
+          button.disabled = false;
+        } else {
+          button.remove();
+        }
+      });
       root.querySelectorAll('[data-photo-filter]').forEach(btn => {
         btn.addEventListener('click', () => {
           root.querySelectorAll('[data-photo-filter]').forEach(b => b.classList.toggle('active', b === btn));

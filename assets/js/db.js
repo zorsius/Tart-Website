@@ -162,6 +162,24 @@
     return rows[0] || null;
   }
 
+  async function photosBefore(before, limit = 30) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('photos', 'readonly');
+      const index = tx.objectStore('photos').index('createdAt');
+      const range = Number.isFinite(before) ? IDBKeyRange.upperBound(before, true) : null;
+      const req = index.openCursor(range, 'prev');
+      const rows = [];
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor || rows.length >= limit) { resolve(rows); return; }
+        rows.push(cursor.value);
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
   async function latestPhoto() {
     const db = await open();
     return new Promise((resolve, reject) => {
@@ -203,7 +221,7 @@
   window.TP = window.TP || {};
   window.TP.db = {
     open, get, all, count, put, bulkPut, remove, clear, getAllBy, getMeta, setMeta, transaction,
-    recentMessages, messagesBefore, latestMessage, latestPhoto,
+    recentMessages, messagesBefore, latestMessage, photosBefore, latestPhoto,
     stores: STORES
   };
 })();
