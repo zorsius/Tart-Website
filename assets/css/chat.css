@@ -1208,3 +1208,11 @@ html.ios-safe .call-bg {
 .chat-skin-ios6.no-custom-bubble .message .ios6-tail {
   display: none !important;
 }
+
+/* iOS6 sent bubble fallback: do not depend on .message-sent or .no-custom-bubble */
+.chat-skin-ios6:not(.has-custom-bubble) .msg-row.mine .bubble.message {
+  background: #2B7BF0 !important;
+  background-color: #2B7BF0 !important;
+  color: #111 !important;
+  border-color: rgba(24, 82, 164, .62);
+}
