@@ -3,6 +3,31 @@
   const { esc, escAttr, uid, formatDate } = TP.util;
 
   /* ================= Photos ================= */
+  let photoImageObserver = null;
+
+  function hydratePhotoImages(container) {
+    const images = Array.from(container.querySelectorAll('img[data-photo-src]'));
+    if (!images.length) return;
+    if (!('IntersectionObserver' in window)) {
+      images.forEach(img => { img.src = img.dataset.photoSrc; img.removeAttribute('data-photo-src'); });
+      return;
+    }
+    if (photoImageObserver) photoImageObserver.disconnect();
+    const scrollRoot = container.closest('.screen-scroll');
+    photoImageObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const img = entry.target;
+        if (img.dataset.photoSrc) {
+          img.src = img.dataset.photoSrc;
+          img.removeAttribute('data-photo-src');
+        }
+        photoImageObserver?.unobserve(img);
+      });
+    }, { root: scrollRoot || null, rootMargin: '220px 0px' });
+    images.forEach(img => photoImageObserver.observe(img));
+  }
+
   function photoGroupsHTML(photos) {
     const groups = new Map();
     photos.forEach(photo => {
@@ -14,7 +39,7 @@
     return Array.from(groups.entries()).map(([label, list]) => `<section class="photo-group" data-photo-group>
       <h2 class="photo-group-title">${esc(label)}</h2>
       <div class="photo-grid">${list.map(photo => `<button class="photo-item" data-photo-id="${escAttr(photo.id)}" data-fav="${photo.favorite ? '1' : '0'}">
-        <img src="${escAttr(photo.dataUrl)}" alt="${escAttr(photo.title || '照片')}" loading="lazy" decoding="async">
+        <img data-photo-src="${escAttr(photo.dataUrl)}" alt="${escAttr(photo.title || '照片')}" loading="lazy" decoding="async">
         ${photo.favorite ? `<span class="photo-fav">${TP.icon('heart-fill', 13)}</span>` : ''}
       </button>`).join('')}</div>
     </section>`).join('');
@@ -77,6 +102,7 @@
           TP.ui.toast('没有照片被导入', { type: 'error' });
         }
       };
+      hydratePhotoImages(root);
       root.querySelector('#importPhotos').addEventListener('click', importPhotos);
       root.querySelector('#importPhotosHero').addEventListener('click', importPhotos);
       root.querySelector('#emptyImportPhotos')?.addEventListener('click', importPhotos);
@@ -88,7 +114,10 @@
         const next = await TP.db.photosBefore(oldest, PHOTO_PAGE_SIZE);
         next.sort((a, b) => b.createdAt - a.createdAt);
         const container = root.querySelector('#photoGroups');
-        if (container) container.insertAdjacentHTML('beforeend', photoGroupsHTML(next));
+        if (container) {
+          container.insertAdjacentHTML('beforeend', photoGroupsHTML(next));
+          hydratePhotoImages(container);
+        }
         const activeFilter = root.querySelector('[data-photo-filter].active')?.dataset.photoFilter;
         if (activeFilter === 'favorite') {
           next.forEach(photo => {
@@ -122,11 +151,12 @@
           });
         });
       });
-      root.querySelectorAll('[data-photo-id]').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const photo = await TP.db.get('photos', btn.dataset.photoId);
-          if (photo) openPhotoViewer(photo);
-        });
+      // Delegated so photos appended by "加载更多照片" are clickable too.
+      root.querySelector('#photoGroups')?.addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-photo-id]');
+        if (!btn) return;
+        const photo = await TP.db.get('photos', btn.dataset.photoId);
+        if (photo) openPhotoViewer(photo);
       });
     }
   };

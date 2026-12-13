@@ -462,7 +462,11 @@
   function startBackgroundTicks() {
     let running = false;
     const check = async () => {
-      if (document.hidden || running) return;
+      const android = document.documentElement.classList.contains('android-safe');
+      // Android Edge should keep producing role messages and system
+      // notifications while backgrounded. iOS remains suspended to protect
+      // WebKit memory.
+      if ((document.hidden && !android) || running) return;
       const ios = document.documentElement.classList.contains('ios-safe');
       const route = TP.router?.current?.name || '';
       // A minute tick while a chat is open used to compete with message images,

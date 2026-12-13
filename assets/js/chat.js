@@ -2147,6 +2147,9 @@
           const locks = await getLocks().catch(() => []);
           setTyping(false);
           newerMissing.forEach(message => appendChatMessage(message, locks));
+          if (newerMissing.length && document.documentElement.classList.contains('android-safe')) {
+            setTimeout(() => scrollToBottom('auto'), 80);
+          }
         } catch (_) {
           // Next visibility change will retry.
         } finally {
@@ -2267,6 +2270,12 @@
         // Reconcile even if the WebView still reports hidden=true.
         syncVisibleMessages();
         maybeShowAvatarPrompt();
+        // Android Edge may fire visibilitychange before IndexedDB/DOM have
+        // settled after a frozen background tab. Retry without affecting iOS.
+        if (document.documentElement.classList.contains('android-safe')) {
+          setTimeout(syncVisibleMessages, 280);
+          setTimeout(syncVisibleMessages, 1100);
+        }
       };
       window.addEventListener('tp:chat-message', onChatMessage);
       window.addEventListener('tp:chat-message-updated', onMessageUpdated);
