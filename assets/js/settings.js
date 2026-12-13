@@ -605,9 +605,13 @@
         });
       });
       root.querySelectorAll('[data-chat-skin]').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
           draft.chatSkin = ['ios6', 'pink'].includes(btn.dataset.chatSkin) ? btn.dataset.chatSkin : 'default';
           select('[data-chat-skin]', 'chatSkin', draft.chatSkin);
+          // Apply immediately so a cached preview/back button cannot leave the
+          // selection showing the old iOS6 skin after saving.
+          await TP.theme.updateSettings({ chatSkin: draft.chatSkin });
+          TP.ui.toast(draft.chatSkin === 'pink' ? '已切换粉色 iOS6 皮肤' : draft.chatSkin === 'ios6' ? '已切换仿 iOS6 皮肤' : '已切换初始聊天美化', { type: 'success', duration: 1400 });
         });
       });
       const fontScaleInput = root.querySelector('#fontScaleInput');
