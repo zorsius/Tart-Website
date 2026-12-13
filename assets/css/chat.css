@@ -1305,3 +1305,22 @@ html.ios-safe .chat-skin-ios6.group-chat-view .composer-safe {
 .chat-skin-pink .chat-time span { background: rgba(120,70,80,.18); color: #5d3d44; }
 .chat-skin-pink .group-msg-author { color: #5d3d44; text-shadow: none; }
 .chat-skin-pink .chat-panel { background: #fff5f6; }
+
+/* Dark mode chat plus menu: black labels on a light menu surface */
+html[data-theme="dark"] .plus-panel {
+  background: #f7f7f8 !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+}
+html[data-theme="dark"] .plus-panel .plus-grid button {
+  color: #111 !important;
+}
+html[data-theme="dark"] .plus-panel .plus-grid button:active {
+  background: rgba(0, 0, 0, 0.06) !important;
+}
+html[data-theme="dark"] .plus-panel .plus-icon,
+html[data-theme="dark"] .plus-panel .plus-grid button svg {
+  color: #111 !important;
+}
+html[data-theme="dark"] .plus-panel .plus-icon {
+  background: rgba(0, 0, 0, 0.04) !important;
+}
