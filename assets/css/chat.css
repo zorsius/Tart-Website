@@ -1234,3 +1234,72 @@ html.ios-safe .call-bg {
 .chat-skin-ios6.no-custom-bubble .bubble.bubble-media::before {
   display: none !important;
 }
+
+/* Slightly taller iOS6 bars and consistent bottom safe area */
+.chat-skin-ios6 .chat-navbar {
+  min-height: 62px;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+  padding-bottom: 10px;
+}
+.chat-skin-ios6 .chat-composer-wrap {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+}
+.chat-skin-ios6 .composer-safe {
+  height: calc(14px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Pink iOS6 skin */
+.chat-skin-pink .chat-navbar {
+  background: #F8D7DA !important;
+  border-bottom-color: #D9A6AE !important;
+  color: #111 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.65), 0 2px 5px rgba(120,55,70,.16) !important;
+}
+.chat-skin-pink .chat-back,
+.chat-skin-pink .chat-more,
+.chat-skin-pink .chat-call-btn {
+  background: #F1B6C0 !important;
+  border-color: #D89AA6 !important;
+  color: #111 !important;
+  text-shadow: none !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 1px 1px rgba(120,55,70,.18) !important;
+}
+.chat-skin-pink .chat-title strong { color: #111 !important; text-shadow: none !important; }
+.chat-skin-pink .chat-title small { color: #67434A !important; text-shadow: none !important; }
+.chat-skin-pink .chat-composer-wrap {
+  background: #F8D7DA !important;
+  border-top-color: #D9A6AE !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.65), 0 -2px 5px rgba(120,55,70,.12) !important;
+}
+.chat-skin-pink .ios6-plus,
+.chat-skin-pink .send-btn.ios6-send {
+  background: #F1B6C0 !important;
+  border-color: #D89AA6 !important;
+  color: #111 !important;
+  text-shadow: none !important;
+}
+.chat-skin-pink .send-btn.ios6-send:disabled {
+  background: #F1B6C0 !important;
+  opacity: .55 !important;
+}
+.chat-skin-pink .ios6-capsule { background: #fff; border-color: #D5A0A9; }
+.chat-skin-pink .ios6-capsule input { color: #111; }
+.chat-skin-pink .ios6-capsule .ios6-emoji { color: #A76572; }
+.chat-skin-pink.no-custom-bubble .message-received .bubble:not(.bubble-survey):not(.bubble-sticker):not(.bubble-media),
+.chat-skin-pink.no-custom-bubble .msg-row.theirs .bubble.message:not(.bubble-survey):not(.bubble-sticker):not(.bubble-media) {
+  background: #fff !important;
+  color: #111 !important;
+  border-color: rgba(120,75,85,.28) !important;
+}
+.chat-skin-pink.no-custom-bubble .message-sent .bubble:not(.bubble-survey):not(.bubble-sticker):not(.bubble-media),
+.chat-skin-pink.no-custom-bubble .msg-row.mine .bubble.message:not(.bubble-survey):not(.bubble-sticker):not(.bubble-media) {
+  background: #F5C6CB !important;
+  color: #111 !important;
+  border-color: #D99CA8 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 1px 2px rgba(120,55,70,.18) !important;
+}
+.chat-skin-pink.no-custom-bubble .message-sent .bubble::before,
+.chat-skin-pink.no-custom-bubble .message-received .bubble::before { display: none !important; }
+.chat-skin-pink .chat-time span { background: rgba(120,70,80,.18); color: #5d3d44; }
+.chat-skin-pink .group-msg-author { color: #5d3d44; text-shadow: none; }
+.chat-skin-pink .chat-panel { background: #fff5f6; }

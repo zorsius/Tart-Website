@@ -1561,3 +1561,13 @@ html[data-status-style="uniform"] .home-dock-hint {
 .chat-skin-preview.ios6-skin i:nth-child(1) { width: 27px; margin-left: auto; background: linear-gradient(#84c4ff,#4f9bef); }
 .chat-skin-preview.ios6-skin i:nth-child(2) { width: 30px; background: #fff; }
 .chat-skin-preview.ios6-skin i:nth-child(3) { width: 22px; margin-left: auto; background: linear-gradient(#84c4ff,#4f9bef); }
+
+/* Global readable font-size scale */
+html[data-font-scale] .site-shell {
+  zoom: var(--font-scale, 1);
+  width: calc(100% * var(--font-scale-inv, 1));
+  height: calc(100% * var(--font-scale-inv, 1));
+}
+.pink-skin { background: linear-gradient(#F8D7DA 0 14px, #f3d7da 14px 100%); }
+.pink-skin i { background: #fff !important; }
+.pink-skin i:nth-child(1), .pink-skin i:nth-child(3) { background: #F5C6CB !important; }
