@@ -1235,17 +1235,19 @@ html.ios-safe .call-bg {
   display: none !important;
 }
 
-/* Slightly taller iOS6 bars and consistent bottom safe area */
-.chat-skin-ios6 .chat-navbar {
+/* Android iOS6 bars are raised slightly; iOS keeps its original heights. */
+html.android-safe .chat-skin-ios6 .chat-navbar {
   min-height: 62px;
   padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
   padding-bottom: 10px;
 }
-.chat-skin-ios6 .chat-composer-wrap {
+html.android-safe .chat-skin-ios6 .chat-composer-wrap {
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
 }
-.chat-skin-ios6 .composer-safe {
-  height: calc(14px + env(safe-area-inset-bottom, 0px));
+/* iPhone group chat: only the bottom bar is a little taller than yesterday.
+   Role chat keeps the original composer safe height. */
+html.ios-safe .chat-skin-ios6.group-chat-view .composer-safe {
+  height: calc(20px + env(safe-area-inset-bottom, 0px));
 }
 
 /* Pink iOS6 skin */
