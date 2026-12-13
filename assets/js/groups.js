@@ -857,8 +857,9 @@
       const bg = groupBg ? `style="--chat-bg-image:url('${escAttr(groupBg)}')"` : '';
       const bubbleStyle = group.bubbleCss ? `<style id="groupBubbleCustomCss">${forceGroupBubbleCss(group.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>` : '';
       const themeFlags = groupThemeFlags(group.bubbleCss);
-      const ios6 = TP.settings.chatSkin === 'ios6';
-      const html = `<div class="app-view chat-view hb-chat-page group-chat-view chat-skin-${ios6 ? 'ios6' : 'default'} ${group.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${groupBg ? 'has-chat-bg' : ''}" ${bg} ${themeFlags}>
+      const chatSkin = ['ios6', 'pink'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default';
+      const ios6 = chatSkin === 'ios6' || chatSkin === 'pink';
+      const html = `<div class="app-view chat-view hb-chat-page group-chat-view chat-skin-${ios6 ? 'ios6' : 'default'} ${chatSkin === 'pink' ? 'chat-skin-pink' : ''} ${group.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${groupBg ? 'has-chat-bg' : ''}" ${bg} ${themeFlags}>
         ${bubbleStyle}
         <header class="chat-navbar tart-glass">
           <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回"><span class="chat-back-label">Messages</span>${TP.icon('chevron-left', 27)}</button></div>
@@ -900,6 +901,7 @@
               <button data-group-plus="bubblecss"><span class="plus-icon">${TP.icon('edit', 23)}</span>气泡 CSS</button>
             </div>
           </div>
+          <div class="composer-safe"></div>
         </div>
       </div>`;
       return { html };

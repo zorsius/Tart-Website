@@ -10,6 +10,7 @@
     statusStyle: 'uniform',
     iconStyle: 'uniform',
     chatSkin: 'default',
+    fontScale: 100,
     systemTextColor: 'auto',
     forumNetizenChance: 15,
     countdownDate: null,
@@ -200,7 +201,8 @@
     TP.settings.iconStyle = 'uniform';
     TP.settings.theme = ['system', 'light', 'dark'].includes(TP.settings.theme) ? TP.settings.theme : 'system';
     TP.settings.systemTextColor = TP.settings.systemTextColor === 'auto' || /^#[0-9a-f]{6}$/i.test(TP.settings.systemTextColor || '') ? (TP.settings.systemTextColor || 'auto') : 'auto';
-    TP.settings.chatSkin = TP.settings.chatSkin === 'ios6' ? 'ios6' : 'default';
+    TP.settings.chatSkin = ['ios6', 'pink'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default';
+    TP.settings.fontScale = Math.min(130, Math.max(80, Number(TP.settings.fontScale) || 100));
     TP.settings.forumNetizenChance = Math.min(20, Math.max(10, Number(TP.settings.forumNetizenChance) || 15));
     const savedFont = TP.settings.customFont;
     const validFont = savedFont && typeof savedFont === 'object' && (
@@ -303,6 +305,10 @@
     root.dataset.statusStyle = 'uniform';
     root.dataset.iconStyle = 'uniform';
     root.dataset.themeMode = TP.settings.theme || 'system';
+    const fontScale = Math.min(130, Math.max(80, Number(TP.settings.fontScale) || 100));
+    root.style.setProperty('--font-scale', String(fontScale / 100));
+    root.style.setProperty('--font-scale-inv', String(100 / fontScale));
+    root.dataset.fontScale = String(fontScale);
     const customText = /^#[0-9a-f]{6}$/i.test(TP.settings.systemTextColor || '') ? TP.settings.systemTextColor : '';
     const homeText = customText || (TP.settings.wallpaper ? '#ffffff' : '#1b1b22');
     root.style.setProperty('--system-text', homeText);

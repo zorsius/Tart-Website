@@ -456,8 +456,22 @@
                 <span class="material-copy"><strong>仿 iOS6</strong><small>蓝色玻璃顶栏、胶囊输入栏和经典气泡</small></span>
                 <span class="choice-check">${TP.icon('check', 12)}</span>
               </button>
+              <button class="theme-mode-card ${s.chatSkin === 'pink' ? 'selected' : ''}" data-chat-skin="pink">
+                <span class="chat-skin-preview pink-skin"><i></i><i></i><i></i></span>
+                <span class="material-copy"><strong>仿 iOS6 · 粉色</strong><small>浅粉顶栏和输入栏，粉色己方气泡</small></span>
+                <span class="choice-check">${TP.icon('check', 12)}</span>
+              </button>
             </div>
             <p class="group-note">同时作用于角色聊天和群聊；角色填写过自定义气泡 CSS 时仍优先显示自定义气泡。</p>
+          </section>
+
+          <section class="setting-group">
+            <h2 class="group-title">全局字体大小</h2>
+            <div class="behavior-range">
+              <div class="behavior-range-top"><span><strong>调整网站全部文字</strong><small>80% – 130%</small></span><output id="fontScaleOut">${s.fontScale || 100}%</output></div>
+              <input type="range" id="fontScaleInput" min="80" max="130" step="5" value="${s.fontScale || 100}" style="--progress:${(((s.fontScale || 100) - 80) / 50) * 100}%">
+            </div>
+            <p class="group-note">保存后全站文字与界面会按比例缩放。</p>
           </section>
 
           <section class="setting-group">
@@ -560,7 +574,8 @@
       const draft = {
         theme: TP.settings.theme || 'system',
         systemTextColor: TP.settings.systemTextColor || 'auto',
-        chatSkin: TP.settings.chatSkin === 'ios6' ? 'ios6' : 'default',
+        chatSkin: ['ios6', 'pink'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default',
+        fontScale: TP.settings.fontScale || 100,
         appWheelSide: TP.settings.appWheelSide === 'right' ? 'right' : 'left',
         wallpaper: TP.settings.wallpaper,
         lockWallpaper: TP.settings.lockWallpaper,
@@ -591,9 +606,16 @@
       });
       root.querySelectorAll('[data-chat-skin]').forEach(btn => {
         btn.addEventListener('click', () => {
-          draft.chatSkin = btn.dataset.chatSkin === 'ios6' ? 'ios6' : 'default';
+          draft.chatSkin = ['ios6', 'pink'].includes(btn.dataset.chatSkin) ? btn.dataset.chatSkin : 'default';
           select('[data-chat-skin]', 'chatSkin', draft.chatSkin);
         });
+      });
+      const fontScaleInput = root.querySelector('#fontScaleInput');
+      const fontScaleOut = root.querySelector('#fontScaleOut');
+      fontScaleInput?.addEventListener('input', () => {
+        draft.fontScale = Number(fontScaleInput.value);
+        fontScaleOut.textContent = `${draft.fontScale}%`;
+        fontScaleInput.style.setProperty('--progress', `${((draft.fontScale - 80) / 50) * 100}%`);
       });
       root.querySelector('#clearFontCss')?.addEventListener('click', () => { root.querySelector('#fontCss').value = ''; });
       root.querySelector('#importFontFile')?.addEventListener('click', async () => {
@@ -714,6 +736,7 @@
           theme: draft.theme,
           systemTextColor: draft.systemTextColor,
           chatSkin: draft.chatSkin,
+          fontScale: draft.fontScale,
           appWheelSide: draft.appWheelSide,
           wallpaper: draft.wallpaper,
           lockWallpaper: draft.lockWallpaper,

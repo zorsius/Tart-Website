@@ -1747,8 +1747,9 @@
         ? `<style id="chatBubbleCustomCss">${bubbleCssText(contact.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>`
         : '';
       const themeFlags = bubbleThemeFlags(contact.bubbleCss);
-      const ios6 = TP.settings.chatSkin === 'ios6';
-      const html = `<div class="app-view chat-view hb-chat-page chat-skin-${ios6 ? 'ios6' : 'default'} ${contact.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${contactBg ? 'has-chat-bg' : ''} ${locked ? 'chat-locked' : ''}" ${customBg} ${themeFlags}>
+      const chatSkin = ['ios6', 'pink'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default';
+      const ios6 = chatSkin === 'ios6' || chatSkin === 'pink';
+      const html = `<div class="app-view chat-view hb-chat-page chat-skin-${ios6 ? 'ios6' : 'default'} ${chatSkin === 'pink' ? 'chat-skin-pink' : ''} ${contact.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${contactBg ? 'has-chat-bg' : ''} ${locked ? 'chat-locked' : ''}" ${customBg} ${themeFlags}>
         ${customBubbleStyle}
         <header class="chat-navbar tart-glass">
           <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回"><span class="chat-back-label">Messages</span>${TP.icon('chevron-left', 27)}</button></div>
