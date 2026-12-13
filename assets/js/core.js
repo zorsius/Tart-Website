@@ -780,19 +780,22 @@
       const now = Date.now();
       if (this._lastBackAt && now - this._lastBackAt < 600) return;
       this._lastBackAt = now;
+      // Prefer the real browser history entry. Replacing the current entry
+      // with the previous screen left two identical entries behind, which made
+      // Android hardware back / edge-swipe appear to stay on the same page.
+      if (history.length > 1) {
+        history.back();
+        return;
+      }
       const previous = this._routeStack.pop();
       if (previous) {
-        // Replace the current browser entry with the previous in-app screen so
-        // the visible route and history stay in sync.
         history.replaceState({
           tp: true,
           tpRoute: previous,
           tpDepth: Math.max(0, (history.state && history.state.tpDepth || 1) - 1)
         }, '');
         this.render(previous, { back: true });
-        return;
       }
-      history.back();
     },
     home() {
       if (this.current.name === 'home') return;
