@@ -1324,3 +1324,21 @@ html[data-theme="dark"] .plus-panel .plus-grid button svg {
 html[data-theme="dark"] .plus-panel .plus-icon {
   background: rgba(0, 0, 0, 0.04) !important;
 }
+
+/* Dark mode: both iOS6 skins use black labels in the + menu */
+html[data-theme="dark"] .chat-skin-ios6 .plus-panel,
+html[data-theme="dark"] .chat-skin-pink .plus-panel {
+  background: #f7f7f8 !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+}
+html[data-theme="dark"] .chat-skin-ios6 .plus-panel .plus-grid button,
+html[data-theme="dark"] .chat-skin-pink .plus-panel .plus-grid button,
+html[data-theme="dark"] .chat-skin-ios6 .plus-panel .plus-grid button *,
+html[data-theme="dark"] .chat-skin-pink .plus-panel .plus-grid button * {
+  color: #111 !important;
+}
+html[data-theme="dark"] .chat-skin-ios6 .plus-panel .plus-icon,
+html[data-theme="dark"] .chat-skin-pink .plus-panel .plus-icon {
+  background: rgba(0, 0, 0, 0.04) !important;
+  color: #111 !important;
+}
