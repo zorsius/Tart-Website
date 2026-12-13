@@ -174,28 +174,25 @@
         ${letter.favorite ? `<span class="mail-fav-mark">${TP.icon('star-fill', 13)}</span>` : ''}
       </button>`;
       };
-      const recent = inbox.find(l => !l.read) || inbox[0];
-      const html = `<div class="app-view mail-view ios-mail">
-        ${TP.ui.navbar('Tart信箱', { back: true, right: `<button class="nav-icon-btn" id="mailMenu" aria-label="信箱菜单">${TP.icon('align-left', 21)}</button><button class="nav-icon-btn" id="composeLetter" aria-label="写信">${TP.icon('pen', 21)}</button>` })}
+      const user = TP.settings.user || {};
+      const userAvatar = { name: user.name || '我', avatar: user.avatar || '' };
+      const html = `<div class="app-view mail-view ios-mail mail-qq-view">
+        ${TP.ui.navbar('Tart信箱', { back: true })}
+        <header class="mail-qq-top">
+          <button class="mail-qq-back js-nav-back" aria-label="返回">${TP.icon('chevron-left', 20)}</button>
+          <span class="mail-qq-user-avatar">${TP.ui.avatar(userAvatar, 38)}</span>
+          <span class="mail-qq-user-copy"><strong>${esc(user.name || '我')}</strong><small>QQ邮箱 · 在线</small></span>
+          <button class="mail-qq-top-btn" id="composeLetter">写信</button>
+          <button class="mail-qq-top-btn icon" id="mailMenu" aria-label="信箱菜单">${TP.icon('align-left', 16)}</button>
+        </header>
         <div class="screen-scroll mail-scroll">
-          <section class="mail-hero">
-            <span class="mail-hero-glow"></span>
-            <div class="mail-hero-top"><span class="eyebrow">SLOW MAIL · TART</span><span class="mail-count">${inbox.length} 封来信</span></div>
-            <h1>把想说的话，<br>交给一封慢信。</h1>
-            <p>${unread ? `有 ${unread} 封信还没有拆开。` : '所有来信都已读完，信箱里很安静。'}</p>
-            <div class="mail-hero-actions">
-              <button class="btn btn-light btn-sm" id="writeLetterHero">${TP.icon('pen', 16)} 写一封信</button>
-              ${recent ? `<button class="mail-latest" id="openLatestLetter" data-letter-id="${escAttr(recent.id)}"><span>最新</span>${esc(recent.subject || '无题')}</button>` : ''}
-            </div>
-            <div class="mail-envelope-art" aria-hidden="true"><span class="env-flap"></span><span class="env-seal">t</span></div>
-          </section>
-
-          <div class="mail-tabs">
-            <button class="active" data-mail-tab="in">收件箱 ${unread ? `<b>${unread}</b>` : ''}</button>
-            <button data-mail-tab="out">已寄出</button>
-            <button data-mail-tab="fav">收藏</button>
+          <div class="mail-qq-folder-title">${TP.icon('mail', 14)} 我的信箱 <span>${inbox.length + sent.length} 封</span></div>
+          <div class="mail-tabs mail-qq-tabs">
+            <button class="active" data-mail-tab="in">收到的信 ${unread ? `<b>${unread}</b>` : ''}</button>
+            <button data-mail-tab="out">寄出的信</button>
+            <button data-mail-tab="fav">收藏的信</button>
           </div>
-          <div class="mail-list" id="mailList">
+          <div class="mail-list mail-qq-list" id="mailList">
             <div class="mail-tab-panel" data-mail-panel="in">
               ${inbox.length ? inbox.map(renderLetter).join('') : TP.ui.emptyState('mail', '还没有来信', '给某个角色写一封信，等风把回信送来。', `<button class="btn btn-primary btn-sm" id="emptyWriteLetter">写第一封信</button>`)}
             </div>
@@ -216,7 +213,6 @@
       const contacts = await TP.db.all('contacts');
       const openCompose = () => openLetterComposer(contacts, () => TP.router.refresh());
       root.querySelector('#composeLetter').addEventListener('click', openCompose);
-      root.querySelector('#writeLetterHero').addEventListener('click', openCompose);
       root.querySelector('#emptyWriteLetter')?.addEventListener('click', openCompose);
       root.querySelector('#emptyWriteLetterOut')?.addEventListener('click', openCompose);
       const openById = async (id) => {
@@ -289,30 +285,39 @@
 
   function openLetter(letter, contacts, onChanged) {
     const contact = contacts.find(c => c.id === letter.contactId) || { name: '已离开的人', avatar: '' };
-    const handle = TP.ui.modal(`<div class="letter-view">
-      <div class="letter-toolbar">
-        <button data-close-modal class="letter-tool-btn">${TP.icon('x', 21)}</button>
-        <span>${letter.direction === 'in' ? '来信' : '寄出的信'}</span>
+    const handle = TP.ui.modal(`<div class="letter-view mail-qq-letter-view">
+      <div class="letter-toolbar mail-qq-letter-top">
+        <button data-close-modal class="letter-tool-btn">${TP.icon('chevron-left', 20)}</button>
+        <span class="mail-qq-letter-person">${TP.ui.avatar(contact, 30)}<span><strong>${esc(contact.name)}</strong><small>${letter.direction === 'in' ? '写给你的信' : '你寄出的信'}</small></span></span>
         <div class="letter-tools">
-          <button class="letter-tool-btn ${letter.favorite ? 'active' : ''}" id="favLetter" aria-label="收藏">${TP.icon(letter.favorite ? 'star-fill' : 'star', 19)}</button>
-          <button class="letter-tool-btn" id="deleteLetter" aria-label="删除">${TP.icon('trash', 19)}</button>
+          <button class="letter-tool-btn ${letter.favorite ? 'active' : ''}" id="favLetter" aria-label="收藏">${TP.icon(letter.favorite ? 'star-fill' : 'star', 18)}</button>
+          <button class="letter-tool-btn" id="deleteLetter" aria-label="删除">${TP.icon('trash', 18)}</button>
         </div>
       </div>
-      <div class="letter-paper">
-        <div class="letter-paper-top"><span class="letter-stamp">${TP.icon('mail', 26)}</span><span class="letter-date">${esc(formatDate(letter.createdAt, true))}</span></div>
-        <p class="letter-kicker">${letter.direction === 'in' ? `FROM ${esc(contact.name.toUpperCase())}` : `TO ${esc(contact.name.toUpperCase())}`}</p>
-        <h1>${esc(letter.subject || '无题')}</h1>
-        ${letter.subtitle ? `<p class="letter-subtitle">${esc(letter.subtitle)}</p>` : ''}
-        <div class="letter-sender">${TP.ui.avatar(contact, 34)}<span>${letter.direction === 'in' ? `${esc(contact.name)} 写给你` : `你写给 ${esc(contact.name)}`}</span></div>
-        <div class="letter-body">${esc(letter.body || '').replace(/\n/g, '<br>')}</div>
-        <div class="letter-signature">${letter.direction === 'in' ? `<span>${esc(contact.name)}</span><small>${esc(formatDate(letter.createdAt, true))}</small>` : `<span>${esc(TP.settings.user.name)}</span><small>${letter.replied ? '已收到回信' : letter.replyAt ? `回信预计在 ${esc(untilLabel(letter.replyAt))}` : '等待回信'}</small>`}</div>
+      <div class="mail-qq-letter-scroll">
+        <div class="mail-qq-letter-date">${esc(formatDate(letter.createdAt, true))}</div>
+        <div class="mail-qq-letter-bubble ${letter.direction === 'in' ? 'received' : 'sent'}">
+          <div class="mail-qq-letter-stamp">${TP.icon('mail', 14)} ${letter.direction === 'in' ? '收到一封信' : '寄出一封信'}</div>
+          <h1>${esc(letter.subject || '无题')}</h1>
+          ${letter.subtitle ? `<p class="letter-subtitle">${esc(letter.subtitle)}</p>` : ''}
+          <div class="letter-body">${esc(letter.body || '').replace(/\n/g, '<br>')}</div>
+          <div class="mail-qq-letter-meta">${letter.direction === 'in' ? `—— ${esc(contact.name)}` : `—— ${esc(TP.settings.user.name)}`}<small>${letter.direction === 'out' ? (letter.replied ? '已收到回信' : letter.replyAt ? `回信预计在 ${esc(untilLabel(letter.replyAt))}` : '等待回信') : esc(formatDate(letter.createdAt, true))}</small></div>
+        </div>
       </div>
-    </div>`, { className: 'letter-modal', type: 'center', onClose: () => { if (onChanged) onChanged(); } });
+      <div class="mail-qq-letter-bottom">
+        <span>${letter.direction === 'in' ? '读完后，给 TA 回一封信吧' : '这封信会慢慢送到 TA 手里'}</span>
+        ${letter.direction === 'in' ? `<button id="replyLetter">回信</button>` : ''}
+      </div>
+    </div>`, { className: 'letter-modal mail-qq-chat-modal', type: 'center', onClose: () => { if (onChanged) onChanged(); } });
     handle.card.querySelector('#favLetter').addEventListener('click', async () => {
       letter.favorite = !letter.favorite;
       await TP.db.put('letters', letter);
       handle.card.querySelector('#favLetter').classList.toggle('active', letter.favorite);
       handle.card.querySelector('#favLetter').innerHTML = TP.icon(letter.favorite ? 'star-fill' : 'star', 19);
+    });
+    handle.card.querySelector('#replyLetter')?.addEventListener('click', () => {
+      handle.close();
+      openLetterComposer([contact], () => { if (onChanged) onChanged(); });
     });
     handle.card.querySelector('#deleteLetter').addEventListener('click', async () => {
       const ok = await TP.ui.dialog({ title: '删除这封信？', message: '信件将从本机永久删除。', confirmText: '删除', danger: true });
@@ -331,6 +336,7 @@
     const options = contacts.map(c => `<option value="${escAttr(c.id)}">${esc(c.name)}</option>`).join('');
     const handle = TP.ui.sheet({
       title: '写一封信',
+      className: 'mail-qq-compose-sheet',
       subtitle: '慢一点也没关系，回信会在寄出 5 小时后送达。',
       body: `<div class="form-stack letter-compose">
         <label class="field"><span>收信人</span><select id="letterRecipient">${options}</select></label>
