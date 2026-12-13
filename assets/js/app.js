@@ -113,6 +113,7 @@
     let rendering = false;
     let expanded = false;
     let currentTrack = null;
+    let floatMode = 'music';
     let position = null;
     try { position = JSON.parse(localStorage.getItem('tart_music_float_pos') || 'null'); } catch (_) { position = null; }
     if (position && Number.isFinite(position.left) && Number.isFinite(position.top)) {
@@ -161,14 +162,16 @@
         if (!show) el.dataset.signature = '';
         el.hidden = !show;
         if (!show) return;
-        const playing = track ? !!(audio && !audio.paused) : noisePlaying;
-        const title = track ? (track.title || '音乐') : '白噪音';
-        const coverUrl = track ? (track.cover || '') : '';
-        const signature = `${track ? track.id : 'noise'}|${coverUrl}|${playing}|${noisePlaying}|${noiseActive}|${expanded}`;
+        const musicAvailable = !!track && (!!(audio && audio.src) || together);
+        const musicPlaying = !!(audio && !audio.paused);
+        floatMode = noisePlaying || (noiseActive && !musicPlaying) ? 'noise' : (musicAvailable ? 'music' : 'noise');
+        const playing = floatMode === 'noise' ? noisePlaying : !!(audio && !audio.paused);
+        const title = floatMode === 'noise' ? '白噪音' : (track?.title || '音乐');
+        const signature = `${floatMode}|${track ? track.id : 'noise'}|${playing}|${noisePlaying}|${noiseActive}|${expanded}`;
         el.classList.toggle('expanded', expanded);
         el.classList.toggle('collapsed', !expanded);
         if (currentTrack && el.dataset.signature === signature) return;
-        currentTrack = track || { id: 'noise', title: '白噪音' };
+        currentTrack = floatMode === 'noise' ? { id: 'noise', title: '白噪音' } : track;
         el.dataset.signature = signature;
         // Update in place so capture-mode pointer listeners on the float stay valid.
         let core = el.querySelector('[data-music-float="core"]');
@@ -176,13 +179,11 @@
           core = document.createElement('button');
           core.className = 'music-float-core';
           core.dataset.musicFloat = 'core';
-          core.innerHTML = '<span class="music-float-cover"></span><span class="music-float-pulse"></span>';
+          core.innerHTML = `<span class="music-float-note">${TP.icon('music-note', 25)}</span><span class="music-float-pulse"></span>`;
           el.appendChild(core);
         }
         el.setAttribute('aria-label', title);
         core.setAttribute('aria-label', title);
-        const cover = core.querySelector('.music-float-cover');
-        if (cover) cover.style.backgroundImage = coverUrl ? `url("${coverUrl}")` : '';
         const pulse = core.querySelector('.music-float-pulse');
         if (pulse) pulse.classList.toggle('playing', playing);
         let bar = el.querySelector('.music-float-bar');
@@ -191,15 +192,13 @@
           bar.className = 'music-float-bar';
           el.appendChild(bar);
         }
-        const parts = [];
-        if (track) {
-          parts.push(`<button data-music-float="prev" aria-label="上一首">${TP.icon('prev', 17)}</button>`);
-          parts.push(`<button data-music-float="toggle" aria-label="${playing ? '暂停' : '播放'}">${TP.icon(playing ? 'pause' : 'play', 18)}</button>`);
-          parts.push(`<button data-music-float="next" aria-label="下一首">${TP.icon('next', 17)}</button>`);
-        }
-        parts.push(`<button data-music-float="noise" aria-label="${noisePlaying ? '暂停白噪音' : '继续白噪音'}">${TP.icon(noisePlaying ? 'pause' : 'play', 18)}</button>`);
+        const parts = [
+          `<button data-music-float="prev" aria-label="上一首">${TP.icon('prev', 17)}</button>`,
+          `<button data-music-float="toggle" aria-label="${playing ? '暂停' : '播放'}">${TP.icon(playing ? 'pause' : 'play', 18)}</button>`,
+          `<button data-music-float="next" aria-label="下一首">${TP.icon('next', 17)}</button>`
+        ];
         bar.innerHTML = parts.join('');
-        el.classList.toggle('noise-only', !track);
+        el.classList.toggle('noise-only', floatMode === 'noise');
       } finally {
         rendering = false;
       }
@@ -262,10 +261,18 @@
         setTimeout(render, 40);
         return;
       }
-      if (btn.dataset.musicFloat === 'prev') TP.music.prev();
-      if (btn.dataset.musicFloat === 'next') TP.music.next();
-      if (btn.dataset.musicFloat === 'toggle') TP.music.toggle();
-      if (btn.dataset.musicFloat === 'noise') TP.whitenoise?.toggle();
+      if (btn.dataset.musicFloat === 'prev') {
+        if (floatMode === 'noise') TP.whitenoise?.prev?.();
+        else { if (TP.whitenoise?.isPlaying?.()) TP.whitenoise.pause(); TP.music.prev(); }
+      }
+      if (btn.dataset.musicFloat === 'next') {
+        if (floatMode === 'noise') TP.whitenoise?.next?.();
+        else { if (TP.whitenoise?.isPlaying?.()) TP.whitenoise.pause(); TP.music.next(); }
+      }
+      if (btn.dataset.musicFloat === 'toggle') {
+        if (floatMode === 'noise') TP.whitenoise?.toggle();
+        else TP.music.toggle();
+      }
       setTimeout(render, 60);
     });
     window.addEventListener('tp:music-state', render);

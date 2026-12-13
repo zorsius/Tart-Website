@@ -137,6 +137,20 @@
     return false;
   }
 
+  async function stepTrack(direction) {
+    const tracks = state.tracks.length ? state.tracks : await loadTracks();
+    if (tracks.length < 2) return;
+    let index = tracks.findIndex(t => t.id === state.trackId);
+    if (index < 0) index = 0;
+    index = (index + direction + tracks.length) % tracks.length;
+    const next = tracks[index];
+    const wasPlaying = state.playing;
+    state.trackId = next.id;
+    state.trackName = next.name || '白噪音';
+    if (wasPlaying) await start(next.id);
+    else emit();
+  }
+
   function setTrack(trackId) {
     if (state.playing) start(trackId);
     else {
@@ -210,7 +224,8 @@
     TIMERS, getState, loadTracks, importFiles, removeTrack,
     isPlaying: () => state.playing,
     hasActive: () => !!(state.trackId && state.objectUrl),
-    start, stop, pause, toggle, setTrack, setTimer
+    start, stop, pause, toggle, setTrack, setTimer,
+    next: () => stepTrack(1), prev: () => stepTrack(-1)
   };
 
   TP.screens.whitenoise = {
