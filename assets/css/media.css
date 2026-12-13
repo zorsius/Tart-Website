@@ -316,3 +316,5 @@
   color: #111 !important;
   border-color: rgba(20, 20, 30, 0.12) !important;
 }
+
+.photo-item img[data-photo-src] { background: var(--bg-soft); color: transparent; }
