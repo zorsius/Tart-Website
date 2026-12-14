@@ -285,6 +285,7 @@
 
   function openLetter(letter, contacts, onChanged) {
     const contact = contacts.find(c => c.id === letter.contactId) || { name: '已离开的人', avatar: '' };
+    let openingReplyComposer = false;
     const handle = TP.ui.modal(`<div class="letter-view mail-qq-letter-view">
       <div class="letter-toolbar mail-qq-letter-top">
         <button data-close-modal class="letter-tool-btn">${TP.icon('chevron-left', 20)}</button>
@@ -308,7 +309,9 @@
         <span>${letter.direction === 'in' ? '读完后，给 TA 回一封信吧' : '这封信会慢慢送到 TA 手里'}</span>
         ${letter.direction === 'in' ? `<button id="replyLetter">回信</button>` : ''}
       </div>
-    </div>`, { className: 'letter-modal mail-qq-chat-modal', type: 'center', onClose: () => { if (onChanged) onChanged(); } });
+    </div>`, { className: 'letter-modal mail-qq-chat-modal', type: 'center', onClose: () => {
+      if (!openingReplyComposer && onChanged) onChanged();
+    } });
     handle.card.querySelector('#favLetter').addEventListener('click', async () => {
       letter.favorite = !letter.favorite;
       await TP.db.put('letters', letter);
@@ -316,8 +319,11 @@
       handle.card.querySelector('#favLetter').innerHTML = TP.icon(letter.favorite ? 'star-fill' : 'star', 19);
     });
     handle.card.querySelector('#replyLetter')?.addEventListener('click', () => {
+      openingReplyComposer = true;
       handle.close();
-      openLetterComposer([contact], () => { if (onChanged) onChanged(); });
+      // Open after the detail modal has fully unmounted. The mailbox refresh
+      // is suppressed above so it cannot call closeAllModals() on this sheet.
+      setTimeout(() => openLetterComposer([contact], () => { if (onChanged) onChanged(); }), 40);
     });
     handle.card.querySelector('#deleteLetter').addEventListener('click', async () => {
       const ok = await TP.ui.dialog({ title: '删除这封信？', message: '信件将从本机永久删除。', confirmText: '删除', danger: true });
