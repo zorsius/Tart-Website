@@ -521,10 +521,11 @@
       const minHeight = Math.min(layoutHeight, 320);
       const height = Math.max(minHeight, Math.min(layoutHeight, forcedHeight || rawHeight));
       root.style.setProperty('--vv-height', `${Math.round(height)}px`);
-      // Never shift the chat view by visualViewport.offsetTop. Mobile Safari
-      // can report a negative or stale offset while the keyboard is open,
-      // which moves the composer to the top and leaves a large blank area.
-      root.style.setProperty('--vv-top', '0px');
+      // Positive offsetTop means the visual viewport scrolled down while the
+      // keyboard is open; align the chat window to it. Negative or stale
+      // offsets are ignored so the composer cannot jump to the top.
+      const visibleTop = open && keyboard > 80 ? Math.max(0, Math.min(top, 260)) : 0;
+      root.style.setProperty('--vv-top', `${Math.round(visibleTop)}px`);
       root.style.setProperty('--keyboard-height', `${Math.round(keyboard)}px`);
       root.classList.toggle('keyboard-open', !!open);
     };
@@ -540,6 +541,9 @@
     document.addEventListener('focusin', (e) => {
       if (!e.target.closest('input, textarea, [contenteditable="true"]')) return;
       if (mobileLike()) {
+        // Mobile Safari sometimes scrolls the document when focusing an input.
+        // Keep the app shell at the top before applying keyboard geometry.
+        try { window.scrollTo(0, 0); } catch (_) {}
         forceOpen = true;
         root.classList.add('keyboard-open');
         clearTimeout(fallbackTimer);
