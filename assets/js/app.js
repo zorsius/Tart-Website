@@ -524,7 +524,10 @@
       // Positive offsetTop means the visual viewport scrolled down while the
       // keyboard is open; align the chat window to it. Negative or stale
       // offsets are ignored so the composer cannot jump to the top.
-      const visibleTop = open && keyboard > 80 ? Math.max(0, Math.min(top, 260)) : 0;
+      // Any positive offset means the visual viewport has scrolled while an
+      // editor is focused; align to it even if the keyboard-height estimate is
+      // temporarily small. Negative offsets are always ignored.
+      const visibleTop = editor && top > 0 ? Math.min(top, 600) : 0;
       root.style.setProperty('--vv-top', `${Math.round(visibleTop)}px`);
       root.style.setProperty('--keyboard-height', `${Math.round(keyboard)}px`);
       root.classList.toggle('keyboard-open', !!open);
