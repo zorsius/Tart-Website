@@ -714,7 +714,10 @@ html.keyboard-open .chat-view,
 html.keyboard-open .group-chat-view {
   height: var(--vv-height);
   max-height: var(--vv-height);
-  transform: translateY(var(--vv-top, 0px));
+  /* Do not translate the chat view by visualViewport.offsetTop. On mobile
+     Safari that value can be negative or stale, which moved the composer to
+     the top and left a huge blank gap instead of keeping the chrome pinned. */
+  transform: none !important;
   transform-origin: top left;
 }
 html.keyboard-open .chat-scroll { overscroll-behavior: contain; }
