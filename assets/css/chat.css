@@ -1345,3 +1345,13 @@ html[data-theme="dark"] .chat-skin-pink .plus-panel .plus-icon {
   background: rgba(0, 0, 0, 0.04) !important;
   color: #111 !important;
 }
+
+/* Keep the chat shell full-height while the keyboard is open. Browser focus
+   scrolling handles the input; shrinking/translating the whole shell caused
+   the top bar and composer to leave the visible area on mobile Safari. */
+html.keyboard-open .chat-view,
+html.keyboard-open .group-chat-view {
+  height: 100% !important;
+  max-height: 100% !important;
+  transform: none !important;
+}
