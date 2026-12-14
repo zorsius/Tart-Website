@@ -521,11 +521,10 @@
       const minHeight = Math.min(layoutHeight, 320);
       const height = Math.max(minHeight, Math.min(layoutHeight, forcedHeight || rawHeight));
       root.style.setProperty('--vv-height', `${Math.round(height)}px`);
-      // Only offset the chat view while a real keyboard is visible. A stale
-      // visualViewport.offsetTop after the keyboard closes used to move the
-      // top bar into the middle of the screen and leave it there.
-      const visibleTop = open && keyboard > 80 ? top : 0;
-      root.style.setProperty('--vv-top', `${Math.round(visibleTop)}px`);
+      // Never shift the chat view by visualViewport.offsetTop. Mobile Safari
+      // can report a negative or stale offset while the keyboard is open,
+      // which moves the composer to the top and leaves a large blank area.
+      root.style.setProperty('--vv-top', '0px');
       root.style.setProperty('--keyboard-height', `${Math.round(keyboard)}px`);
       root.classList.toggle('keyboard-open', !!open);
     };
