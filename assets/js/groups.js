@@ -508,6 +508,14 @@
       } else if (styleEl) {
         styleEl.remove();
       }
+      // Clearing custom CSS must restore the active chat skin's own bubbles.
+      // Toggle the class on the live view immediately, then let the route
+      // refresh re-render with the same state (no custom-bubble class).
+      const view = document.querySelector('.group-chat-view');
+      if (view) {
+        view.classList.toggle('has-custom-bubble', !!css);
+        view.classList.toggle('no-custom-bubble', !css);
+      }
       handle.close();
       if (onDone) onDone();
     });
