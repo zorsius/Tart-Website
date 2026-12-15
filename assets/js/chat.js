@@ -1974,6 +1974,18 @@
           scroll.scrollTo({ top: scroll.scrollHeight, behavior });
         });
       }
+
+      function pinBottom() {
+        if (!scroll) return;
+        // iOS keyboard geometry and the input focus scroll can settle after
+        // the message DOM insert. Re-pin a few times so the latest message
+        // stays visible without the user dragging the chat.
+        [0, 60, 180, 360].forEach(delay => {
+          setTimeout(() => {
+            if (scroll) scroll.scrollTop = scroll.scrollHeight;
+          }, delay);
+        });
+      }
       scrollToBottom('auto');
 
       function isNearBottom() {
@@ -2099,9 +2111,12 @@
           message.read = true;
           TP.db.put('messages', message);
         }
-        if (shouldStick) scrollToBottom('smooth');
-        else showNewMessageHint();
+        if (shouldStick) {
+          scrollToBottom(message.sender === 'user' ? 'auto' : 'smooth');
+          if (message.sender === 'user') pinBottom();
+        } else showNewMessageHint();
         trimChatDom();
+        if (message.sender === 'user') pinBottom();
       }
       function onChatMessage(e) {
         const message = e.detail;
@@ -2358,7 +2373,8 @@
         quoteBar.hidden = true;
         updateSendBtn();
         closePanels();
-        scrollToBottom('smooth');
+        scrollToBottom('auto');
+        pinBottom();
       }
       updateSendBtn();
 

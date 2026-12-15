@@ -175,7 +175,14 @@
     if (list.querySelector(`[data-mid="${message.id}"]`)) return;
     list.insertAdjacentHTML('beforeend', messageHTML(message, group, members));
     const scroll = root.querySelector('#groupChatScroll');
-    if (scroll) scroll.scrollTop = scroll.scrollHeight;
+    if (scroll) {
+      scroll.scrollTop = scroll.scrollHeight;
+      [0, 60, 180, 360].forEach(delay => {
+        setTimeout(() => {
+          if (scroll) scroll.scrollTop = scroll.scrollHeight;
+        }, delay);
+      });
+    }
     trimGroupDom(root);
   }
 
@@ -1028,7 +1035,14 @@
         setTimeout(() => { scroll.scrollTop = scroll.scrollHeight; }, 620);
       });
       const closePanels = () => { emojiPanel.hidden = true; plusPanel.hidden = true; };
-      const scrollBottom = () => { scroll.scrollTop = scroll.scrollHeight; };
+      const scrollBottom = () => {
+        scroll.scrollTop = scroll.scrollHeight;
+        [0, 60, 180, 360].forEach(delay => {
+          setTimeout(() => {
+            if (scroll) scroll.scrollTop = scroll.scrollHeight;
+          }, delay);
+        });
+      };
 
       const respond = async () => {
         showTyping(root, true);
