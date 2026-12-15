@@ -177,9 +177,12 @@
     const scroll = root.querySelector('#groupChatScroll');
     if (scroll) {
       scroll.scrollTop = scroll.scrollHeight;
-      [0, 60, 180, 360].forEach(delay => {
+      [0, 60, 180, 360, 700, 1100, 1600].forEach(delay => {
         setTimeout(() => {
-          if (scroll) scroll.scrollTop = scroll.scrollHeight;
+          if (!scroll) return;
+          scroll.scrollTop = scroll.scrollHeight;
+          const list = root.querySelector('#groupMessages');
+          if (list?.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'end', behavior: 'auto' });
         }, delay);
       });
     }
@@ -1045,9 +1048,12 @@
       const closePanels = () => { emojiPanel.hidden = true; plusPanel.hidden = true; };
       const scrollBottom = () => {
         scroll.scrollTop = scroll.scrollHeight;
-        [0, 60, 180, 360].forEach(delay => {
+        [0, 60, 180, 360, 700, 1100, 1600].forEach(delay => {
           setTimeout(() => {
-            if (scroll) scroll.scrollTop = scroll.scrollHeight;
+            if (!scroll) return;
+            scroll.scrollTop = scroll.scrollHeight;
+            const list = root.querySelector('#groupMessages');
+            if (list?.lastElementChild) list.lastElementChild.scrollIntoView({ block: 'end', behavior: 'auto' });
           }, delay);
         });
       };

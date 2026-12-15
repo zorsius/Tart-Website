@@ -1980,9 +1980,15 @@
         // iOS keyboard geometry and the input focus scroll can settle after
         // the message DOM insert. Re-pin a few times so the latest message
         // stays visible without the user dragging the chat.
-        [0, 60, 180, 360].forEach(delay => {
+        [0, 60, 180, 360, 700, 1100, 1600].forEach(delay => {
           setTimeout(() => {
-            if (scroll) scroll.scrollTop = scroll.scrollHeight;
+            if (!scroll) return;
+            scroll.scrollTop = scroll.scrollHeight;
+            // scrollIntoView is more reliable than scrollTop alone when iOS
+            // finishes its keyboard/focus layout animation late.
+            if (messagesEl?.lastElementChild) {
+              messagesEl.lastElementChild.scrollIntoView({ block: 'end', behavior: 'auto' });
+            }
           }, delay);
         });
       }
