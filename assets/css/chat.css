@@ -1684,10 +1684,13 @@ html.keyboard-open .group-chat-view {
 /* SMS comic-bubble tail: no separate border; the tail shares the bubble fill. */
 .chat-skin-sms.no-custom-bubble .bubble.message {
   border: 0 !important;
+  /* Smaller corners keep the straight edge long enough for the tail to
+     attach at the lower corner without the rounded edge opening a gap. */
+  border-radius: 8px !important;
 }
 .chat-skin-sms.no-custom-bubble .msg-row.mine .bubble.message::after {
   right: -10px;
-  bottom: 2px;
+  bottom: 8px;
   width: 0;
   height: 0;
   background: transparent !important;
@@ -1702,7 +1705,7 @@ html.keyboard-open .group-chat-view {
 }
 .chat-skin-sms.no-custom-bubble .msg-row.theirs .bubble.message::after {
   left: -10px;
-  bottom: 2px;
+  bottom: 8px;
   width: 0;
   height: 0;
   background: transparent !important;
