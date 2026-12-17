@@ -1750,3 +1750,13 @@ html.keyboard-open .group-chat-view {
 .chat-skin-sms .chat-navbar + * {
   margin-top: 0 !important;
 }
+
+/* SMS: paint the message view above the transparent header so scrolling
+   bubbles can never be hidden by the header layer. */
+.chat-skin-sms .chat-scroll {
+  position: relative;
+  z-index: 10;
+}
+.chat-skin-sms .chat-navbar {
+  z-index: 5 !important;
+}
