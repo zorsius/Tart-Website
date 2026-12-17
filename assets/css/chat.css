@@ -1518,3 +1518,36 @@ html.keyboard-open .group-chat-view {
 .chat-skin-sms .user-lock-play { background: rgba(45,45,50,.85); color: #fff; }
 .chat-skin-sms .chat-load-earlier { background: rgba(45,45,50,.8); color: #fff; }
 .chat-skin-sms .typing-pill { background: rgba(45,45,50,.9); color: #fff; }
+
+/* SMS layout refinements */
+.chat-skin-sms .chat-navbar {
+  min-height: 154px;
+  padding-bottom: 5px;
+  z-index: 5;
+}
+.chat-skin-sms .chat-scroll {
+  padding-top: 12px;
+}
+.chat-skin-sms .chat-composer-wrap {
+  padding-top: 4px;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0px);
+}
+/* Curved pointed tails instead of rotated square corners */
+.chat-skin-sms.no-custom-bubble .msg-row.mine .bubble.message::after {
+  right: 6px;
+  bottom: -5px;
+  width: 18px;
+  height: 14px;
+  border-radius: 0 0 0 100%;
+  transform: rotate(-8deg);
+  clip-path: none;
+}
+.chat-skin-sms.no-custom-bubble .msg-row.theirs .bubble.message::after {
+  left: 6px;
+  bottom: -5px;
+  width: 18px;
+  height: 14px;
+  border-radius: 0 0 100% 0;
+  transform: rotate(8deg);
+  clip-path: none;
+}
