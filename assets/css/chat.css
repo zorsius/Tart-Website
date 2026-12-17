@@ -1696,8 +1696,7 @@ html.keyboard-open .group-chat-view {
   border-bottom: 4px solid transparent !important;
   border-left: 10px solid rgba(88, 88, 94, .58) !important;
   border-radius: 0 !important;
-  transform: rotate(10deg);
-  transform-origin: 100% 50%;
+  transform: none !important;
   clip-path: none !important;
   z-index: 0;
 }
@@ -1712,8 +1711,7 @@ html.keyboard-open .group-chat-view {
   border-bottom: 4px solid transparent !important;
   border-right: 10px solid rgba(88, 88, 94, .58) !important;
   border-radius: 0 !important;
-  transform: rotate(-10deg);
-  transform-origin: 0 50%;
+  transform: none !important;
   clip-path: none !important;
   z-index: 0;
 }
