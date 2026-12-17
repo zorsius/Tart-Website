@@ -1721,5 +1721,5 @@ html.keyboard-open .group-chat-view {
 
 /* SMS: keep the user's bubble and tail clear of the user avatar. */
 .chat-skin-sms .msg-row.mine .msg-stack {
-  margin-right: 12px;
+  margin-right: 5px;
 }
