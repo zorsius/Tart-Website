@@ -1680,3 +1680,40 @@ html.keyboard-open .group-chat-view {
   clip-path: none !important;
   z-index: 0;
 }
+
+/* SMS comic-bubble tail: no separate border; the tail shares the bubble fill. */
+.chat-skin-sms.no-custom-bubble .bubble.message {
+  border: 0 !important;
+}
+.chat-skin-sms.no-custom-bubble .msg-row.mine .bubble.message::after {
+  right: -10px;
+  bottom: 2px;
+  width: 0;
+  height: 0;
+  background: transparent !important;
+  border: 0 !important;
+  border-top: 4px solid transparent !important;
+  border-bottom: 4px solid transparent !important;
+  border-left: 10px solid rgba(88, 88, 94, .58) !important;
+  border-radius: 0 !important;
+  transform: rotate(10deg);
+  transform-origin: 100% 50%;
+  clip-path: none !important;
+  z-index: 0;
+}
+.chat-skin-sms.no-custom-bubble .msg-row.theirs .bubble.message::after {
+  left: -10px;
+  bottom: 2px;
+  width: 0;
+  height: 0;
+  background: transparent !important;
+  border: 0 !important;
+  border-top: 4px solid transparent !important;
+  border-bottom: 4px solid transparent !important;
+  border-right: 10px solid rgba(88, 88, 94, .58) !important;
+  border-radius: 0 !important;
+  transform: rotate(-10deg);
+  transform-origin: 0 50%;
+  clip-path: none !important;
+  z-index: 0;
+}
