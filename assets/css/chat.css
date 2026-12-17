@@ -1614,3 +1614,31 @@ html.keyboard-open .group-chat-view {
 .chat-skin-sms:not(.has-custom-bubble) .msg-row.mine .bubble.message * {
   color: #fff !important;
 }
+
+/* SMS: longer curved tails attached at the outer bottom corner */
+.chat-skin-sms.no-custom-bubble .msg-row.mine .bubble.message::after {
+  right: -23px;
+  bottom: -8px;
+  width: 24px;
+  height: 20px;
+  background: rgba(88, 88, 94, .58) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  transform: none !important;
+  clip-path: polygon(0 2, 24 6, 9 11, 0 18);
+  clip-path: path('M 0 2 C 8 2 18 0 24 6 C 18 10 8 16 0 18 Z');
+  z-index: 0;
+}
+.chat-skin-sms.no-custom-bubble .msg-row.theirs .bubble.message::after {
+  left: -23px;
+  bottom: -8px;
+  width: 24px;
+  height: 20px;
+  background: rgba(88, 88, 94, .58) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  transform: none !important;
+  clip-path: polygon(24 2, 0 6, 15 11, 24 18);
+  clip-path: path('M 24 2 C 16 2 6 0 0 6 C 6 10 16 16 24 18 Z');
+  z-index: 0;
+}
