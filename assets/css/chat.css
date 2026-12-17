@@ -1723,3 +1723,16 @@ html.keyboard-open .group-chat-view {
 .chat-skin-sms .msg-row.mine .msg-stack {
   margin-right: 5px;
 }
+
+/* SMS only: lower the input bar slightly */
+.chat-skin-sms .composer-safe {
+  height: calc(env(safe-area-inset-bottom, 0px) + 6px) !important;
+}
+.chat-skin-sms .chat-composer-wrap {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0px) !important;
+}
+/* SMS stickers have no bubble tail */
+.chat-skin-sms.no-custom-bubble .msg-row .bubble.bubble-sticker.message::after,
+.chat-skin-sms.no-custom-bubble .msg-row .bubble.bubble-media.message::after {
+  display: none !important;
+}
