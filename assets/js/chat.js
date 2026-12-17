@@ -568,6 +568,9 @@
       if (Math.random() * 100 < clamp(b.avatarRequestChance ?? 5, 1, 10)) {
         await requestAvatarChange(contact.id);
       }
+      if (Math.random() * 100 < clamp(b.userAvatarRequestChance ?? 5, 2, 10)) {
+        await requestUserAvatarChange(contact.id);
+      }
       await maybeAutoPhoneCheck(contact);
     } catch (err) {
       console.error('Reply sequence failed:', err);
@@ -1412,6 +1415,34 @@
     });
   }
 
+  async function requestUserAvatarChange(contactId, { force = false } = {}) {
+    try {
+      const contact = await TP.db.get('contacts', contactId);
+      if (!contact) return false;
+      const now = Date.now();
+      if (!force && Number(contact.userAvatarCooldownUntil || 0) > now) return false;
+      const recent = await TP.db.recentMessages(contactId, 100).catch(() => []);
+      const pending = recent.some(m => m && m.meta?.userAvatarRequest && !m.meta?.userAvatarResolved && now - m.createdAt < 24 * 60 * 60 * 1000);
+      if (pending) return false;
+      contact.lastUserAvatarRequestAt = now;
+      contact.userAvatarCooldownUntil = now + 5 * 60 * 60 * 1000;
+      contact.updatedAt = now;
+      if (force) contact.userAvatarCooldownUntil = now + 5 * 60 * 60 * 1000;
+      await TP.db.put('contacts', contact);
+      const message = await createMessage(contactId, {
+        sender: 'system',
+        type: 'event',
+        text: `${contact.userRemark || contact.name} 想帮你换一个新头像。`,
+        meta: { userAvatarRequest: true, userAvatarResolved: false }
+      });
+      window.dispatchEvent(new CustomEvent('tp:user-avatar-request', { detail: { contactId, message, force } }));
+      return true;
+    } catch (err) {
+      console.warn('User avatar request skipped:', err);
+      return false;
+    }
+  }
+
   async function requestAvatarChange(contactId, { force = false } = {}) {
     try {
       const contact = await TP.db.get('contacts', contactId);
@@ -1747,13 +1778,15 @@
         ? `<style id="chatBubbleCustomCss">${bubbleCssText(contact.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>`
         : '';
       const themeFlags = bubbleThemeFlags(contact.bubbleCss);
-      const chatSkin = ['ios6', 'pink'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default';
-      const ios6 = chatSkin === 'ios6' || chatSkin === 'pink';
-      const html = `<div class="app-view chat-view hb-chat-page chat-skin-${ios6 ? 'ios6' : 'default'} ${chatSkin === 'pink' ? 'chat-skin-pink' : ''} ${contact.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${contactBg ? 'has-chat-bg' : ''} ${locked ? 'chat-locked' : ''}" ${customBg} ${themeFlags}>
+      const chatSkin = ['ios6', 'pink', 'sms'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default';
+      const smsSkin = chatSkin === 'sms';
+      const ios6 = chatSkin === 'ios6' || chatSkin === 'pink' || smsSkin;
+      const html = `<div class="app-view chat-view hb-chat-page chat-skin-${ios6 ? 'ios6' : 'default'} ${chatSkin === 'pink' ? 'chat-skin-pink' : ''} ${smsSkin ? 'chat-skin-sms' : ''} ${contact.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${contactBg ? 'has-chat-bg' : ''} ${locked ? 'chat-locked' : ''}" ${customBg} ${themeFlags}>
         ${customBubbleStyle}
         <header class="chat-navbar tart-glass">
           <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回"><span class="chat-back-label">Messages</span>${TP.icon('chevron-left', 27)}</button></div>
           <button class="chat-title" id="chatTitle">
+            <span class="chat-sms-avatar">${TP.ui.avatar(contact, 68)}</span>
             <strong>${esc(displayName(contact))}</strong>
             <small>${esc(contact.relation || '联系人')} · ${contact.behavior?.proactive ? '主动发言中' : '安静陪伴'}</small>
           </button>
@@ -1780,7 +1813,12 @@
             <button class="quote-close" id="quoteClose" aria-label="取消引用">${TP.icon('x', 16)}</button>
           </div>
           <div class="chat-composer">
-            ${ios6 ? `<button class="composer-tool ios6-plus" id="plusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
+            ${smsSkin ? `<button class="composer-tool ios6-plus" id="plusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
+            <div class="composer-input-wrap ios6-capsule sms-capsule">
+              <input id="chatInput" type="text" placeholder="${locked ? '聊天已被锁定' : '短信'}" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other" ${locked ? 'disabled' : ''}>
+              <button class="composer-tool ios6-emoji" id="emojiToggle" aria-label="表情">${TP.icon('smile', 21)}</button>
+            </div>
+            <button class="send-btn ios6-send sms-send" id="sendBtn" disabled>Send</button>` : ios6 ? `<button class="composer-tool ios6-plus" id="plusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
             <div class="composer-input-wrap ios6-capsule">
               <button class="composer-tool ios6-emoji" id="emojiToggle" aria-label="表情">${TP.icon('smile', 21)}</button>
               <input id="chatInput" type="text" placeholder="${locked ? '聊天已被锁定' : 'iMessage'}" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other" ${locked ? 'disabled' : ''}>
@@ -1809,6 +1847,7 @@
               <button data-plus-action="transfer"><span class="plus-icon">${TP.icon('wallet', 23)}</span>转账</button>
               <button data-plus-action="phone"><span class="plus-icon">${TP.icon('shield', 23)}</span>查手机</button>
               <button data-plus-action="avatar"><span class="plus-icon">${TP.icon('user', 23)}</span>换头像</button>
+              <button data-plus-action="userAvatarRequest"><span class="plus-icon">${TP.icon('user', 23)}</span>申请换我头像</button>
               <button data-plus-action="remark"><span class="plus-icon">${TP.icon('pen', 23)}</span>改备注</button>
               <button data-plus-action="lock"><span class="plus-icon">${TP.icon('lock', 23)}</span>锁定聊天</button>
               <button data-plus-action="background"><span class="plus-icon">${TP.icon('image', 23)}</span>聊天背景</button>
@@ -2250,6 +2289,65 @@
         showAvatarPrompt(e.detail.message, { force: !!e.detail.force });
       }
 
+      let userAvatarPrompting = null;
+      async function resolveUserAvatarRequest(requestMessage) {
+        const freshMessage = await TP.db.get('messages', requestMessage.id).catch(() => null);
+        if (!freshMessage || freshMessage.meta?.userAvatarResolved) return;
+        const cards = await TP.db.all('cards').catch(() => []);
+        const pool = cards.filter(card => card.scope === 'user' && card.kind === 'avatar' &&
+          card.dataUrl && !TP.cardlib.isCardDisabled(card));
+        if (!pool.length) {
+          freshMessage.meta = { ...(freshMessage.meta || {}), userAvatarResolved: true, userAvatarDecision: 'no-avatar' };
+          await TP.db.put('messages', freshMessage);
+          TP.ui.toast('你的专属字卡库里还没有头像图片', { type: 'error' });
+          return;
+        }
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+        await TP.theme.updateSettings({ user: { ...(TP.settings.user || {}), avatar: picked.dataUrl } });
+        freshMessage.meta = { ...(freshMessage.meta || {}), userAvatarResolved: true, userAvatarDecision: 'accepted' };
+        await TP.db.put('messages', freshMessage);
+        await TP.chatEngine.addSystem(contact.id, `你同意了 ${contact.userRemark || contact.name} 的申请，TA 从你的字卡库里选了一个新头像。`).catch(() => {});
+        TP.ui.toast('头像已更换', { type: 'success' });
+        TP.router.refresh();
+      }
+
+      async function showUserAvatarPrompt(requestMessage) {
+        if (!requestMessage || userAvatarPrompting || document.hidden) return;
+        if (requestMessage.meta?.userAvatarResolved) return;
+        userAvatarPrompting = requestMessage.id;
+        const accepted = await TP.ui.dialog({
+          title: `${contact.userRemark || contact.name} 想帮你换头像`,
+          message: '同意后，TA 会从你的专属字卡库里随机选一张头像图片。',
+          confirmText: '同意',
+          cancelText: '拒绝'
+        });
+        if (accepted) {
+          await resolveUserAvatarRequest(requestMessage);
+        } else {
+          const freshMessage = await TP.db.get('messages', requestMessage.id).catch(() => null);
+          if (freshMessage && !freshMessage.meta?.userAvatarResolved) {
+            freshMessage.meta = { ...(freshMessage.meta || {}), userAvatarResolved: true, userAvatarDecision: 'declined' };
+            await TP.db.put('messages', freshMessage);
+          }
+          TP.ui.toast('已拒绝 TA 的换头像申请', { duration: 1600 });
+        }
+        userAvatarPrompting = null;
+      }
+
+      async function maybeShowUserAvatarPrompt() {
+        if (document.hidden || userAvatarPrompting) return;
+        const messages = await TP.db.recentMessages(contact.id, 100).catch(() => []);
+        const request = messages
+          .filter(message => message.meta?.userAvatarRequest && !message.meta?.userAvatarResolved)
+          .sort((a, b) => b.createdAt - a.createdAt)[0];
+        if (request) showUserAvatarPrompt(request);
+      }
+
+      function onUserAvatarRequest(e) {
+        if (e.detail?.contactId !== contact.id) return;
+        showUserAvatarPrompt(e.detail.message);
+      }
+
       let userLockPrompting = false;
       async function maybeShowUserLockPrompt(preferredLockId = '') {
         if (document.hidden || userLockPrompting) return;
@@ -2280,6 +2378,7 @@
       function onVisible() {
         syncVisibleMessages();
         maybeShowAvatarPrompt();
+        maybeShowUserAvatarPrompt();
         maybeShowUserLockPrompt();
         getLocks().then(async () => {
           const current = await isChatLocked(contact.id);
@@ -2291,6 +2390,7 @@
         // Reconcile even if the WebView still reports hidden=true.
         syncVisibleMessages();
         maybeShowAvatarPrompt();
+        maybeShowUserAvatarPrompt();
         // Android Edge may fire visibilitychange before IndexedDB/DOM have
         // settled after a frozen background tab. Retry without affecting iOS.
         if (document.documentElement.classList.contains('android-safe')) {
@@ -2305,6 +2405,7 @@
       window.addEventListener('tp:lock-change', onLockChange);
       window.addEventListener('tp:visible', onVisible);
       window.addEventListener('tp:avatar-request', onAvatarRequest);
+      window.addEventListener('tp:user-avatar-request', onUserAvatarRequest);
       window.addEventListener('tp:user-lock-request', onUserLockRequest);
       document.addEventListener('visibilitychange', onDocumentVisible);
       window.addEventListener('focus', onDocumentVisible);
@@ -2312,7 +2413,7 @@
       // Last-resort reconciliation: some WebViews drop custom events entirely
       // while a tab is frozen; a lightweight visible-only poll catches them.
       const visibleSyncTimer = setInterval(syncVisibleMessages, 5000);
-      setTimeout(() => { maybeShowAvatarPrompt(); maybeShowUserLockPrompt(); }, 500);
+      setTimeout(() => { maybeShowAvatarPrompt(); maybeShowUserAvatarPrompt(); maybeShowUserLockPrompt(); }, 500);
       ctx.onDestroy(() => {
         clearInterval(visibleSyncTimer);
         window.removeEventListener('tp:chat-message', onChatMessage);
@@ -2322,6 +2423,7 @@
         window.removeEventListener('tp:lock-change', onLockChange);
         window.removeEventListener('tp:visible', onVisible);
         window.removeEventListener('tp:avatar-request', onAvatarRequest);
+        window.removeEventListener('tp:user-avatar-request', onUserAvatarRequest);
         window.removeEventListener('tp:user-lock-request', onUserLockRequest);
         document.removeEventListener('visibilitychange', onDocumentVisible);
         window.removeEventListener('focus', onDocumentVisible);
@@ -2522,6 +2624,10 @@
           if (action === 'transfer') openTransfer();
           if (action === 'phone') runPhoneCheckFromUI();
           if (action === 'avatar') openAvatarRequest();
+          if (action === 'userAvatarRequest') {
+            const ok = await TP.chatEngine.requestUserAvatarChange(contact.id, { force: true });
+            if (!ok) TP.ui.toast('暂时无法发起换头像申请', { type: 'error' });
+          }
           if (action === 'remark') openRemarkRequest();
           if (action === 'background') openChatBackground();
           if (action === 'bubblecss') openBubbleCss();
@@ -2594,6 +2700,12 @@
         }
       });
       root.querySelector('#chatTitle').addEventListener('click', () => {
+        if (TP.settings.chatSkin === 'sms') {
+          // In the SMS skin the name pill opens the same function menu as the
+          // hidden Edit button.
+          root.querySelector('#chatMore')?.click();
+          return;
+        }
         TP.ui.sheet({
           title: contact.name,
           subtitle: contact.relation || '联系人',
@@ -2812,6 +2924,7 @@
             <section class="behavior-section">
               <h3>${TP.icon('user', 18)} 头像与称呼</h3>
               ${range('avatarRequestChance', '角色申请换头像概率', 1, 10, 1, b.avatarRequestChance, '%', 'TA 可能主动请你帮 TA 选一个新头像')}
+              ${range('userAvatarRequestChance', '角色申请给用户换头像概率', 2, 10, 1, b.userAvatarRequestChance ?? 5, '%', 'TA 可能主动申请帮你换一个头像')}
               ${range('remarkAgreeChance', '角色同意修改备注概率', 10, 50, 1, b.remarkAgreeChance, '%', '你提交改备注申请后，TA 同意的概率')}
               <button class="btn btn-secondary btn-sm" id="beh_requestAvatar">${TP.icon('user', 15)} 立即让 TA 申请换头像</button>
             </section>
@@ -2851,7 +2964,7 @@
           panes.forEach(p => p.classList.toggle('active', p.dataset.behaviorPane === btn.dataset.behaviorTab));
           card.querySelector('.sheet-body')?.scrollTo({ top: 0, behavior: 'smooth' });
         }));
-        const probabilityKeys = ['textChance', 'quoteChance', 'stickerChance', 'patChance', 'emojiWithTextChance', 'emojiAloneChance', 'recallChance', 'rejectGroupChance', 'letterChance', 'giftChance', 'transferChance', 'phoneCheckAuto', 'callVoiceChance', 'callVideoChance', 'rejectVoiceChance', 'rejectVideoChance', 'avatarRequestChance', 'remarkAgreeChance', 'chatPickupChance', 'readNoReplyChance', 'proactiveChance', 'proactiveIntervalMin', 'proactiveIntervalMax'];
+        const probabilityKeys = ['textChance', 'quoteChance', 'stickerChance', 'patChance', 'emojiWithTextChance', 'emojiAloneChance', 'recallChance', 'rejectGroupChance', 'letterChance', 'giftChance', 'transferChance', 'phoneCheckAuto', 'callVoiceChance', 'callVideoChance', 'rejectVoiceChance', 'rejectVideoChance', 'avatarRequestChance', 'userAvatarRequestChance', 'remarkAgreeChance', 'chatPickupChance', 'readNoReplyChance', 'proactiveChance', 'proactiveIntervalMin', 'proactiveIntervalMax'];
         const syncRange = (key) => {
           const inputEl = card.querySelector(`#beh_${key}`);
           const out = card.querySelector(`#out_${key}`);
@@ -2940,6 +3053,7 @@
             rejectVoiceChance: clamp(num('rejectVoiceChance'), 5, 10),
             rejectVideoChance: clamp(num('rejectVideoChance'), 5, 10),
             avatarRequestChance: clamp(num('avatarRequestChance'), 1, 10),
+            userAvatarRequestChance: clamp(num('userAvatarRequestChance'), 2, 10),
             remarkAgreeChance: clamp(num('remarkAgreeChance'), 10, 50),
             chatPickup: card.querySelector('#beh_chatPickup').checked,
             chatPickupChance: clamp(num('chatPickupChance'), 1, 20),
@@ -3380,6 +3494,7 @@
     isChatLocked,
     proactive,
     requestAvatarChange,
+    requestUserAvatarChange,
     async addSystem(contactId, text) {
       return createMessage(contactId, { sender: 'system', type: 'event', text });
     },

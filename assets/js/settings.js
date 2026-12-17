@@ -461,6 +461,11 @@
                 <span class="material-copy"><strong>仿 iOS6 · 粉色</strong><small>浅粉顶栏和输入栏，粉色己方气泡</small></span>
                 <span class="choice-check">${TP.icon('check', 12)}</span>
               </button>
+              <button class="theme-mode-card ${s.chatSkin === 'sms' ? 'selected' : ''}" data-chat-skin="sms">
+                <span class="chat-skin-preview sms-skin"><i></i><i></i><i></i></span>
+                <span class="material-copy"><strong>仿 iOS 短信</strong><small>透明顶栏、黑色背景和磨砂玻璃气泡</small></span>
+                <span class="choice-check">${TP.icon('check', 12)}</span>
+              </button>
             </div>
             <p class="group-note">同时作用于角色聊天和群聊；角色填写过自定义气泡 CSS 时仍优先显示自定义气泡。</p>
           </section>
@@ -574,7 +579,7 @@
       const draft = {
         theme: TP.settings.theme || 'system',
         systemTextColor: TP.settings.systemTextColor || 'auto',
-        chatSkin: ['ios6', 'pink'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default',
+        chatSkin: ['ios6', 'pink', 'sms'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default',
         fontScale: TP.settings.fontScale || 100,
         appWheelSide: TP.settings.appWheelSide === 'right' ? 'right' : 'left',
         wallpaper: TP.settings.wallpaper,
@@ -606,7 +611,7 @@
       });
       root.querySelectorAll('[data-chat-skin]').forEach(btn => {
         btn.addEventListener('click', async () => {
-          draft.chatSkin = ['ios6', 'pink'].includes(btn.dataset.chatSkin) ? btn.dataset.chatSkin : 'default';
+          draft.chatSkin = ['ios6', 'pink', 'sms'].includes(btn.dataset.chatSkin) ? btn.dataset.chatSkin : 'default';
           select('[data-chat-skin]', 'chatSkin', draft.chatSkin);
           // Apply immediately so a cached preview/back button cannot leave the
           // selection showing the old iOS6 skin after saving.

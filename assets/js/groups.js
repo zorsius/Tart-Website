@@ -875,13 +875,14 @@
       const bg = groupBg ? `style="--chat-bg-image:url('${escAttr(groupBg)}')"` : '';
       const bubbleStyle = group.bubbleCss ? `<style id="groupBubbleCustomCss">${forceGroupBubbleCss(group.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>` : '';
       const themeFlags = groupThemeFlags(group.bubbleCss);
-      const chatSkin = ['ios6', 'pink'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default';
-      const ios6 = chatSkin === 'ios6' || chatSkin === 'pink';
-      const html = `<div class="app-view chat-view hb-chat-page group-chat-view chat-skin-${ios6 ? 'ios6' : 'default'} ${chatSkin === 'pink' ? 'chat-skin-pink' : ''} ${group.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${groupBg ? 'has-chat-bg' : ''}" ${bg} ${themeFlags}>
+      const chatSkin = ['ios6', 'pink', 'sms'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default';
+      const smsSkin = chatSkin === 'sms';
+      const ios6 = chatSkin === 'ios6' || chatSkin === 'pink' || smsSkin;
+      const html = `<div class="app-view chat-view hb-chat-page group-chat-view chat-skin-${ios6 ? 'ios6' : 'default'} ${chatSkin === 'pink' ? 'chat-skin-pink' : ''} ${smsSkin ? 'chat-skin-sms' : ''} ${group.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${groupBg ? 'has-chat-bg' : ''}" ${bg} ${themeFlags}>
         ${bubbleStyle}
         <header class="chat-navbar tart-glass">
           <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回"><span class="chat-back-label">Messages</span>${TP.icon('chevron-left', 27)}</button></div>
-          <button class="chat-title" id="groupTitle"><strong>${esc(group.name)}</strong><small>群聊 · ${members.length} 位角色</small></button>
+          <button class="chat-title" id="groupTitle"><span class="chat-sms-avatar">${TP.ui.avatar(group, 68)}</span><strong>${esc(group.name)}</strong><small>群聊 · ${members.length} 位角色</small></button>
           <div class="chat-nav-right"><button class="chat-call-btn" id="groupVoiceCall" aria-label="群语音通话">${TP.icon('phone', 19)}</button><button class="chat-call-btn" id="groupVideoCall" aria-label="群视频通话">${TP.icon('video', 20)}</button><button class="chat-more" id="groupMore" aria-label="群聊信息"><span class="chat-more-label">Edit</span>${TP.icon('ellipsis', 24)}</button></div>
         </header>
         ${group.announcement ? `<div class="group-announcement">${TP.icon('pin', 13)} <span>${esc(group.announcement)}</span></div>` : ''}
@@ -894,7 +895,12 @@
             <button class="quote-close" id="groupQuoteClose" aria-label="取消引用">${TP.icon('x', 16)}</button>
           </div>
           <div class="chat-composer">
-            ${ios6 ? `<button class="composer-tool ios6-plus" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
+            ${smsSkin ? `<button class="composer-tool ios6-plus" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
+            <div class="composer-input-wrap ios6-capsule sms-capsule">
+              <input id="groupInput" type="text" placeholder="短信" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other">
+              <button class="composer-tool ios6-emoji" id="groupEmojiToggle" aria-label="表情">${TP.icon('smile', 21)}</button>
+            </div>
+            <button class="send-btn ios6-send sms-send" id="groupSend" disabled>Send</button>` : ios6 ? `<button class="composer-tool ios6-plus" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
             <div class="composer-input-wrap ios6-capsule">
               <button class="composer-tool ios6-emoji" id="groupEmojiToggle" aria-label="表情">${TP.icon('smile', 21)}</button>
               <input id="groupInput" type="text" placeholder="iMessage" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other">
