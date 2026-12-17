@@ -1036,6 +1036,22 @@
       const input = root.querySelector('#groupInput');
       const send = root.querySelector('#groupSend');
       const scroll = root.querySelector('#groupChatScroll');
+      if (TP.settings.chatSkin === 'sms') {
+        const navEl = root.querySelector('.chat-navbar');
+        if (navEl) {
+          navEl.style.position = 'relative';
+          navEl.style.top = 'auto';
+          navEl.style.left = 'auto';
+          navEl.style.right = 'auto';
+          navEl.style.zIndex = '5';
+        }
+        if (scroll) {
+          scroll.style.position = 'relative';
+          scroll.style.zIndex = '10';
+          scroll.style.marginTop = '0px';
+          scroll.style.paddingTop = '0px';
+        }
+      }
       const emojiPanel = root.querySelector('#groupEmojiPanel');
       const plusPanel = root.querySelector('#groupPlusPanel');
       const quoteBar = root.querySelector('#groupQuoteBar');

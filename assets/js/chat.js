@@ -1913,6 +1913,22 @@
       bindCallButton(root.querySelector('#chatVideoCall'), true);
       const scroll = root.querySelector('#chatScroll');
       const messagesEl = root.querySelector('#chatMessages');
+      if (TP.settings.chatSkin === 'sms') {
+        const navEl = root.querySelector('.chat-navbar');
+        if (navEl) {
+          navEl.style.position = 'relative';
+          navEl.style.top = 'auto';
+          navEl.style.left = 'auto';
+          navEl.style.right = 'auto';
+          navEl.style.zIndex = '5';
+        }
+        if (scroll) {
+          scroll.style.position = 'relative';
+          scroll.style.zIndex = '10';
+          scroll.style.marginTop = '0px';
+          scroll.style.paddingTop = '0px';
+        }
+      }
       messagesEl.addEventListener('click', async (e) => {
         const roleAvatarBtn = e.target.closest('[data-role-avatar-request]');
         if (roleAvatarBtn) {
