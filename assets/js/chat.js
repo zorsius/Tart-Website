@@ -1916,17 +1916,22 @@
       if (TP.settings.chatSkin === 'sms') {
         const navEl = root.querySelector('.chat-navbar');
         if (navEl) {
-          navEl.style.setProperty('position', 'relative', 'important');
-          navEl.style.setProperty('top', 'auto', 'important');
-          navEl.style.setProperty('left', 'auto', 'important');
-          navEl.style.setProperty('right', 'auto', 'important');
+          navEl.style.setProperty('position', 'absolute', 'important');
+          navEl.style.setProperty('top', '0', 'important');
+          navEl.style.setProperty('left', '0', 'important');
+          navEl.style.setProperty('right', '0', 'important');
           navEl.style.setProperty('z-index', '5', 'important');
+          navEl.style.setProperty('pointer-events', 'none', 'important');
         }
         if (scroll) {
+          const hasLockChrome = !!root.querySelector('.chat-lock-banner, .user-lock-play');
           scroll.style.setProperty('position', 'relative', 'important');
           scroll.style.setProperty('z-index', '10', 'important');
           scroll.style.setProperty('margin-top', '0px', 'important');
-          scroll.style.setProperty('padding-top', '0px', 'important');
+          // Messages start below the header but continue underneath its
+          // transparent area while scrolling. Lock banners reserve their own
+          // space below the header instead.
+          scroll.style.setProperty('padding-top', hasLockChrome ? '0px' : '154px', 'important');
         }
       }
       messagesEl.addEventListener('click', async (e) => {
