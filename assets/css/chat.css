@@ -1551,3 +1551,66 @@ html.keyboard-open .group-chat-view {
   transform: rotate(8deg);
   clip-path: none;
 }
+
+/* SMS header is a transparent overlay; only its controls catch taps. */
+.chat-skin-sms .chat-navbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+.chat-skin-sms .chat-navbar .chat-nav-left,
+.chat-skin-sms .chat-navbar .chat-title,
+.chat-skin-sms .chat-navbar .chat-nav-right,
+.chat-skin-sms .chat-navbar button {
+  pointer-events: auto;
+}
+.chat-skin-sms .chat-scroll {
+  padding-top: 150px;
+}
+/* Thin pointed tails, drawn as real triangles outside the bubble. */
+.chat-skin-sms.no-custom-bubble .msg-row.mine .bubble.message::after {
+  content: '';
+  display: block !important;
+  position: absolute;
+  right: -8px;
+  bottom: 7px;
+  width: 0;
+  height: 0;
+  background: transparent !important;
+  border: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 9px solid rgba(88, 88, 94, .58);
+  border-radius: 0;
+  transform: rotate(16deg);
+  clip-path: none;
+  z-index: 1;
+}
+.chat-skin-sms.no-custom-bubble .msg-row.theirs .bubble.message::after {
+  content: '';
+  display: block !important;
+  position: absolute;
+  left: -8px;
+  bottom: 7px;
+  width: 0;
+  height: 0;
+  background: transparent !important;
+  border: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-right: 9px solid rgba(88, 88, 94, .58);
+  border-radius: 0;
+  transform: rotate(-16deg);
+  clip-path: none;
+  z-index: 1;
+}
+.chat-skin-sms:not(.has-custom-bubble) .msg-row.mine .bubble.message,
+.chat-skin-sms:not(.has-custom-bubble) .msg-row.mine .bubble.message * {
+  color: #fff !important;
+}
