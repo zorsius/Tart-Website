@@ -1043,15 +1043,18 @@
           navEl.style.setProperty('top', '0', 'important');
           navEl.style.setProperty('left', '0', 'important');
           navEl.style.setProperty('right', '0', 'important');
-          navEl.style.setProperty('z-index', '5', 'important');
+          navEl.style.setProperty('z-index', '20', 'important');
           navEl.style.setProperty('pointer-events', 'none', 'important');
+          const slot = document.createElement('div');
+          slot.className = 'sms-lock-slot';
+          navEl.appendChild(slot);
+          root.querySelectorAll('.chat-lock-banner, .user-lock-play').forEach(node => slot.appendChild(node));
         }
         if (scroll) {
-          const hasLockChrome = !!root.querySelector('.chat-lock-banner, .user-lock-play');
           scroll.style.setProperty('position', 'relative', 'important');
-          scroll.style.setProperty('z-index', '10', 'important');
+          scroll.style.setProperty('z-index', '1', 'important');
           scroll.style.setProperty('margin-top', '0px', 'important');
-          scroll.style.setProperty('padding-top', hasLockChrome ? '0px' : '154px', 'important');
+          scroll.style.setProperty('padding-top', '154px', 'important');
         }
       }
       const emojiPanel = root.querySelector('#groupEmojiPanel');
