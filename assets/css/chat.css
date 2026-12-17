@@ -1642,3 +1642,41 @@ html.keyboard-open .group-chat-view {
   clip-path: path('M 24 2 C 16 2 6 0 0 6 C 6 10 16 16 24 18 Z');
   z-index: 0;
 }
+
+/* SMS: final thin pointed tails attached to the bubble edge */
+.chat-skin-sms.no-custom-bubble .msg-row.mine .bubble.message::after {
+  content: '';
+  display: block !important;
+  position: absolute;
+  right: -10px;
+  bottom: 5px;
+  width: 0;
+  height: 0;
+  background: transparent !important;
+  border: 0 !important;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 12px solid rgba(88, 88, 94, .58) !important;
+  border-radius: 0 !important;
+  transform: rotate(7deg);
+  clip-path: none !important;
+  z-index: 0;
+}
+.chat-skin-sms.no-custom-bubble .msg-row.theirs .bubble.message::after {
+  content: '';
+  display: block !important;
+  position: absolute;
+  left: -10px;
+  bottom: 5px;
+  width: 0;
+  height: 0;
+  background: transparent !important;
+  border: 0 !important;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-right: 12px solid rgba(88, 88, 94, .58) !important;
+  border-radius: 0 !important;
+  transform: rotate(-7deg);
+  clip-path: none !important;
+  z-index: 0;
+}
