@@ -1552,26 +1552,18 @@ html.keyboard-open .group-chat-view {
   clip-path: none;
 }
 
-/* SMS header is a transparent overlay; only its controls catch taps. */
+/* SMS header is transparent but lives in normal flow, so it cannot cover
+   messages or the lock button while scrolling. */
 .chat-skin-sms .chat-navbar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 20;
+  position: relative;
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
-  pointer-events: none;
-}
-.chat-skin-sms .chat-navbar .chat-nav-left,
-.chat-skin-sms .chat-navbar .chat-title,
-.chat-skin-sms .chat-navbar .chat-nav-right,
-.chat-skin-sms .chat-navbar button {
   pointer-events: auto;
+  z-index: 5;
 }
 .chat-skin-sms .chat-scroll {
-  padding-top: 150px;
+  padding-top: 12px;
 }
 /* Thin pointed tails, drawn as real triangles outside the bubble. */
 .chat-skin-sms.no-custom-bubble .msg-row.mine .bubble.message::after {
