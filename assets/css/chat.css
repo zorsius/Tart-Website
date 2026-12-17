@@ -1653,10 +1653,10 @@ html.keyboard-open .group-chat-view {
   width: 0;
   height: 0;
   background: transparent !important;
-  border: 0 !important;
-  border-top: 4px solid transparent;
-  border-bottom: 4px solid transparent;
+  border-top: 4px solid transparent !important;
+  border-bottom: 4px solid transparent !important;
   border-left: 12px solid rgba(88, 88, 94, .58) !important;
+  border-right: 0 !important;
   border-radius: 0 !important;
   transform: rotate(7deg);
   clip-path: none !important;
@@ -1671,10 +1671,10 @@ html.keyboard-open .group-chat-view {
   width: 0;
   height: 0;
   background: transparent !important;
-  border: 0 !important;
-  border-top: 4px solid transparent;
-  border-bottom: 4px solid transparent;
+  border-top: 4px solid transparent !important;
+  border-bottom: 4px solid transparent !important;
   border-right: 12px solid rgba(88, 88, 94, .58) !important;
+  border-left: 0 !important;
   border-radius: 0 !important;
   transform: rotate(-7deg);
   clip-path: none !important;
