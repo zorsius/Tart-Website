@@ -1746,3 +1746,15 @@ html.keyboard-open .group-chat-view {
 .chat-skin-sms .chat-navbar + * {
   margin-top: 154px;
 }
+
+/* SMS: keep the transparent header outside the content flow so it cannot
+   overlay messages or the lock button. */
+.chat-skin-sms .chat-navbar {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+}
+.chat-skin-sms .chat-navbar + * {
+  margin-top: 0 !important;
+}
