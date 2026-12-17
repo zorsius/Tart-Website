@@ -1760,3 +1760,40 @@ html.keyboard-open .group-chat-view {
 .chat-skin-sms .chat-navbar {
   z-index: 5 !important;
 }
+
+/* SMS: controls active over a transparent header, lock chrome below it. */
+.chat-skin-sms .chat-navbar .chat-nav-left,
+.chat-skin-sms .chat-navbar .chat-title,
+.chat-skin-sms .chat-navbar .chat-nav-right,
+.chat-skin-sms .chat-navbar button {
+  pointer-events: auto !important;
+}
+.chat-skin-sms .chat-navbar + .chat-lock-banner,
+.chat-skin-sms .chat-navbar + .user-lock-play {
+  margin-top: 154px !important;
+}
+
+/* SMS lock notifications live under the contact name inside the transparent header. */
+.chat-skin-sms .sms-lock-slot {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: calc(env(safe-area-inset-top, 0px) + 108px);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  z-index: 30;
+  pointer-events: auto;
+}
+.chat-skin-sms .sms-lock-slot .chat-lock-banner,
+.chat-skin-sms .sms-lock-slot .user-lock-play {
+  position: relative;
+  margin: 0 !important;
+  padding: 6px 9px;
+  width: 100%;
+  box-sizing: border-box;
+  z-index: 30;
+}
+.chat-skin-sms .sms-lock-slot .chat-lock-banner .lock-banner-copy strong { font-size: 9px; }
+.chat-skin-sms .sms-lock-slot .chat-lock-banner .lock-banner-copy small { font-size: 8px; }
+.chat-skin-sms .sms-lock-slot .user-lock-play { font-size: 9px; }
