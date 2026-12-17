@@ -1571,3 +1571,10 @@ html[data-font-scale] .site-shell {
 .pink-skin { background: linear-gradient(#F8D7DA 0 14px, #f3d7da 14px 100%); }
 .pink-skin i { background: #fff !important; }
 .pink-skin i:nth-child(1), .pink-skin i:nth-child(3) { background: #F5C6CB !important; }
+
+/* SMS chat picker preview */
+.chat-skin-preview.sms-skin { background: #111; }
+.chat-skin-preview.sms-skin i { background: rgba(120,120,125,.75) !important; border: 1px solid rgba(255,255,255,.14); }
+.chat-skin-preview.sms-skin i:nth-child(1) { width: 27px; margin-left: auto; }
+.chat-skin-preview.sms-skin i:nth-child(2) { width: 30px; }
+.chat-skin-preview.sms-skin i:nth-child(3) { width: 22px; margin-left: auto; }

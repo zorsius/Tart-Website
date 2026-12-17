@@ -1355,3 +1355,166 @@ html.keyboard-open .group-chat-view {
   max-height: 100% !important;
   transform: none !important;
 }
+
+/* ===== 仿 iOS 短信聊天皮肤 ===== */
+.chat-sms-avatar { display: none; }
+.chat-skin-sms {
+  background: #050505 !important;
+  color: #fff;
+}
+.chat-skin-sms .chat-scroll {
+  background: transparent !important;
+  padding-top: 4px;
+}
+.chat-skin-sms .chat-navbar {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  grid-template-columns: 44px minmax(0, 1fr) 82px;
+  align-items: start;
+  min-height: 142px;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 8px 7px;
+}
+.chat-skin-sms .chat-nav-left { justify-content: flex-start; align-items: flex-start; height: 38px; }
+.chat-skin-sms .chat-nav-right { align-items: flex-start; height: 38px; gap: 5px; }
+.chat-skin-sms .chat-back {
+  min-width: 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.16) !important;
+  border-radius: 50% !important;
+  background: rgba(55,55,60,.82) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.chat-skin-sms .chat-back .chat-back-label { display: none !important; }
+.chat-skin-sms .chat-back svg { display: block !important; color: #fff; }
+.chat-skin-sms .chat-title {
+  align-self: start;
+  gap: 4px;
+  padding: 0 5px;
+  color: #fff;
+}
+.chat-skin-sms .chat-sms-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+.chat-skin-sms .chat-sms-avatar .avatar {
+  width: 62px !important;
+  height: 62px !important;
+  border-radius: 50% !important;
+  border: 1px solid rgba(255,255,255,.18);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.35);
+}
+.chat-skin-sms .chat-title strong {
+  padding: 4px 13px;
+  border-radius: 999px;
+  background: rgba(55,55,60,.55);
+  color: #fff !important;
+  font-size: 13px;
+  text-shadow: none !important;
+  max-width: 210px;
+}
+.chat-skin-sms .chat-title small {
+  color: rgba(255,255,255,.5) !important;
+  font-size: 8px;
+  text-shadow: none !important;
+}
+.chat-skin-sms .chat-more { display: none !important; }
+.chat-skin-sms .chat-call-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.16) !important;
+  border-radius: 50% !important;
+  background: rgba(55,55,60,.8) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.chat-skin-sms .chat-call-btn svg { color: #fff; }
+.chat-skin-sms .chat-composer-wrap {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  padding: 6px 8px calc(env(safe-area-inset-bottom, 0px) + 6px);
+}
+.chat-skin-sms .chat-composer { gap: 7px; }
+.chat-skin-sms .ios6-plus {
+  background: rgba(55,55,60,.86) !important;
+  border: 1px solid rgba(255,255,255,.15) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.chat-skin-sms .ios6-capsule {
+  background: rgba(45,45,50,.86) !important;
+  border: 1px solid rgba(255,255,255,.14) !important;
+  box-shadow: none !important;
+  padding: 0 3px 0 10px;
+}
+.chat-skin-sms .ios6-capsule input { color: #fff !important; }
+.chat-skin-sms .ios6-capsule input::placeholder { color: rgba(255,255,255,.45) !important; }
+.chat-skin-sms .ios6-capsule .ios6-emoji { color: rgba(255,255,255,.85) !important; }
+.chat-skin-sms .send-btn.ios6-send {
+  background: #0a84ff !important;
+  border: 0 !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.chat-skin-sms .plus-panel {
+  left: 0 !important;
+  right: auto !important;
+  bottom: calc(100% + 7px);
+  background: rgba(40,40,45,.94) !important;
+  border-color: rgba(255,255,255,.12) !important;
+}
+.chat-skin-sms .plus-panel .plus-grid button { color: #fff !important; }
+.chat-skin-sms .plus-panel .plus-icon { background: rgba(255,255,255,.08) !important; color: #fff !important; }
+.chat-skin-sms.no-custom-bubble .bubble.message {
+  background: rgba(88, 88, 94, .58) !important;
+  color: #fff !important;
+  border: 1px solid rgba(255,255,255,.14) !important;
+  border-radius: 18px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 1px 3px rgba(0,0,0,.25) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  text-shadow: 0 1px 1px rgba(0,0,0,.18);
+}
+.chat-skin-sms.no-custom-bubble .message-sent .bubble,
+.chat-skin-sms.no-custom-bubble .msg-row.mine .bubble.message { background: rgba(88, 88, 94, .58) !important; }
+.chat-skin-sms.no-custom-bubble .message-received .bubble,
+.chat-skin-sms.no-custom-bubble .msg-row.theirs .bubble.message { background: rgba(88, 88, 94, .58) !important; }
+.chat-skin-sms.no-custom-bubble .bubble.message::before { display: none !important; }
+.chat-skin-sms.no-custom-bubble .bubble.message::after {
+  content: '';
+  display: block !important;
+  position: absolute;
+  bottom: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: rgba(88, 88, 94, .58);
+  transform: rotate(35deg);
+  z-index: 0;
+}
+.chat-skin-sms.no-custom-bubble .msg-row.mine .bubble.message::after { right: 8px; }
+.chat-skin-sms.no-custom-bubble .msg-row.theirs .bubble.message::after { left: 8px; transform: rotate(-35deg); }
+.chat-skin-sms .chat-time span { background: rgba(255,255,255,.08); color: rgba(255,255,255,.55); }
+.chat-skin-sms .group-msg-author { color: rgba(255,255,255,.65); text-shadow: none; }
+.chat-skin-sms .chat-quote-bar { background: rgba(45,45,50,.9); color: #fff; }
+.chat-skin-sms .quote-copy small { color: rgba(255,255,255,.6); }
+.chat-skin-sms .chat-panel { background: rgba(40,40,45,.96); border-color: rgba(255,255,255,.1); }
+.chat-skin-sms .panel-tabs button { color: rgba(255,255,255,.55); }
+.chat-skin-sms .panel-tabs button.active { color: #fff; }
+.chat-skin-sms:not(.group-chat-view) .msg-row.theirs .msg-avatar { display: none !important; }
+.chat-skin-sms .msg-row.theirs .msg-stack { max-width: 80%; }
+.chat-skin-sms .user-lock-play { background: rgba(45,45,50,.85); color: #fff; }
+.chat-skin-sms .chat-load-earlier { background: rgba(45,45,50,.8); color: #fff; }
+.chat-skin-sms .typing-pill { background: rgba(45,45,50,.9); color: #fff; }
