@@ -1039,17 +1039,17 @@
       if (TP.settings.chatSkin === 'sms') {
         const navEl = root.querySelector('.chat-navbar');
         if (navEl) {
-          navEl.style.position = 'relative';
-          navEl.style.top = 'auto';
-          navEl.style.left = 'auto';
-          navEl.style.right = 'auto';
-          navEl.style.zIndex = '5';
+          navEl.style.setProperty('position', 'relative', 'important');
+          navEl.style.setProperty('top', 'auto', 'important');
+          navEl.style.setProperty('left', 'auto', 'important');
+          navEl.style.setProperty('right', 'auto', 'important');
+          navEl.style.setProperty('z-index', '5', 'important');
         }
         if (scroll) {
-          scroll.style.position = 'relative';
-          scroll.style.zIndex = '10';
-          scroll.style.marginTop = '0px';
-          scroll.style.paddingTop = '0px';
+          scroll.style.setProperty('position', 'relative', 'important');
+          scroll.style.setProperty('z-index', '10', 'important');
+          scroll.style.setProperty('margin-top', '0px', 'important');
+          scroll.style.setProperty('padding-top', '0px', 'important');
         }
       }
       const emojiPanel = root.querySelector('#groupEmojiPanel');
