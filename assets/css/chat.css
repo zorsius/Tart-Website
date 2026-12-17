@@ -1736,3 +1736,13 @@ html.keyboard-open .group-chat-view {
 .chat-skin-sms.no-custom-bubble .msg-row .bubble.bubble-media.message::after {
   display: none !important;
 }
+
+/* SMS: reserve the transparent header's height for whichever element follows it
+   (lock banner, user-lock button, or chat scroll), so the lock button is never
+   covered by the header overlay. */
+.chat-skin-sms .chat-scroll {
+  padding-top: 0 !important;
+}
+.chat-skin-sms .chat-navbar + * {
+  margin-top: 154px;
+}
