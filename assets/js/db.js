@@ -1,6 +1,6 @@
 (function () {
   const DB_NAME = 'tart_phone';
-  const DB_VERSION = 7;
+  const DB_VERSION = 8;
   const STORES = {
     meta: { keyPath: 'key' },
     contacts: { keyPath: 'id' },
@@ -8,7 +8,7 @@
     photos: { keyPath: 'id', indexes: [['createdAt', 'createdAt']] },
     music: { keyPath: 'id' },
     whitenoise: { keyPath: 'id' },
-    moments: { keyPath: 'id' },
+    moments: { keyPath: 'id', indexes: [['createdAt', 'createdAt']] },
     letters: { keyPath: 'id' },
     cards: { keyPath: 'id' },
     cardGroups: { keyPath: 'id' },
@@ -180,6 +180,24 @@
     });
   }
 
+  async function momentsBefore(before, limit = 24) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('moments', 'readonly');
+      const index = tx.objectStore('moments').index('createdAt');
+      const range = Number.isFinite(before) ? IDBKeyRange.upperBound(before, true) : null;
+      const req = index.openCursor(range, 'prev');
+      const rows = [];
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor || rows.length >= limit) { resolve(rows); return; }
+        rows.push(cursor.value);
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
   async function latestPhoto() {
     const db = await open();
     return new Promise((resolve, reject) => {
@@ -221,7 +239,7 @@
   window.TP = window.TP || {};
   window.TP.db = {
     open, get, all, count, put, bulkPut, remove, clear, getAllBy, getMeta, setMeta, transaction,
-    recentMessages, messagesBefore, latestMessage, photosBefore, latestPhoto,
+    recentMessages, messagesBefore, latestMessage, photosBefore, momentsBefore, latestPhoto,
     stores: STORES
   };
 })();

@@ -100,11 +100,18 @@
     setTimeout(restore, 120);
   }
 
+  let momentsRenderLimit = 24;
   const momentsTab = {
     async render(params = {}) {
-      const [contacts, allMoments, savedCover] = await Promise.all([TP.db.all('contacts'), TP.db.all('moments'), TP.db.getMeta('momentsCover', null)]);
-      allMoments.sort((a, b) => b.createdAt - a.createdAt);
-      const moments = params.author ? allMoments.filter(m => m.authorId === params.author) : allMoments;
+      const pageLimit = momentsRenderLimit;
+      const [contacts, savedCover, totalMoments] = await Promise.all([
+        TP.db.all('contacts'), TP.db.getMeta('momentsCover', null), TP.db.count('moments')
+      ]);
+      const loadedMoments = params.author ? await TP.db.all('moments') : await TP.db.momentsBefore(Number.POSITIVE_INFINITY, pageLimit);
+      loadedMoments.sort((a, b) => b.createdAt - a.createdAt);
+      const filteredMoments = params.author ? loadedMoments.filter(m => m.authorId === params.author) : loadedMoments;
+      const moments = params.author ? filteredMoments.slice(0, pageLimit) : filteredMoments;
+      const hasMoreMoments = moments.length < (params.author ? filteredMoments.length : totalMoments);
       const cover = savedCover || TP.art.scene('moments-cover', { type: 'dusk' });
       const filterPerson = params.author ? findPersonById(params.author, contacts, []) : null;
       const user = currentUser();
@@ -152,12 +159,17 @@
           <div class="moments-feed embedded-feed">
             ${moments.length ? moments.map(postHTML).join('') : TP.ui.emptyState('camera', '这里还很安静', '发一条朋友圈，记录此刻的心情。', `<button class="btn btn-primary btn-sm" id="emptyMomentCompose">发布第一条朋友圈</button>`)}
           </div>
+          ${hasMoreMoments ? `<button class="btn btn-secondary btn-block" id="loadMoreMoments">加载更多朋友圈</button>` : ''}
           <p class="moments-foot">— 已经到底了 —</p>
         </div>`
       };
     },
     async mount(root, params = {}, ctx) {
       if (!root) return;
+      root.querySelector('#loadMoreMoments')?.addEventListener('click', () => {
+        momentsRenderLimit += 24;
+        refreshMomentsKeepScroll();
+      });
       const contacts = await TP.db.all('contacts');
       root.querySelectorAll('[data-view-image]').forEach(btn => btn.addEventListener('click', () => showImage(btn.dataset.viewImage)));
       root.querySelector('#emptyMomentCompose')?.addEventListener('click', () => momentsTab.openComposer(contacts, () => TP.router.refresh()));
