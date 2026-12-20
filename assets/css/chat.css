@@ -1797,3 +1797,66 @@ html.keyboard-open .group-chat-view {
 .chat-skin-sms .sms-lock-slot .chat-lock-banner .lock-banner-copy strong { font-size: 9px; }
 .chat-skin-sms .sms-lock-slot .chat-lock-banner .lock-banner-copy small { font-size: 8px; }
 .chat-skin-sms .sms-lock-slot .user-lock-play { font-size: 9px; }
+
+/* Unified survey popup: independent of every chat skin and bubble CSS. */
+.survey-popup-card {
+  width: min(270px, 100%);
+  max-width: 100%;
+  padding: 0;
+  border: 1px solid rgba(30, 35, 45, .16);
+  border-radius: 14px;
+  background: #fff !important;
+  color: #111 !important;
+  box-shadow: 0 4px 18px rgba(20, 30, 45, .14);
+  overflow: hidden;
+}
+.survey-popup-card .survey-popup {
+  padding: 11px 12px 10px;
+  background: #fff;
+  color: #111;
+}
+.survey-popup-card .survey-head,
+.survey-popup-card .survey-head strong,
+.survey-popup-card ol,
+.survey-popup-card li,
+.survey-popup-card strong,
+.survey-popup-card p,
+.survey-popup-card span {
+  color: #111 !important;
+}
+.survey-popup-card .survey-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(20, 25, 35, .08);
+}
+.survey-popup-card .survey-type-chip {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #eef1f4 !important;
+  color: #4d5b6a !important;
+  font-size: 8px;
+}
+.survey-popup-card ol { margin: 7px 0 0; padding-left: 17px; font-size: 10.5px; line-height: 1.55; }
+.survey-popup-card .survey-options-preview,
+.survey-popup-card .survey-options { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.survey-popup-card .survey-options-preview span,
+.survey-popup-card .survey-options span {
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid #e0e5ea;
+  background: #f1f4f7 !important;
+  color: #384656 !important;
+  font-size: 8.5px;
+}
+.survey-popup-card .survey-answer-area {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(20, 25, 35, .08);
+}
+.survey-popup-card .survey-answering { color: #7b8794 !important; }
+.survey-popup-card .survey-answer-title { color: #4d5b6a !important; }
+.survey-popup-card .survey-answer-row p { color: #111 !important; }
+.survey-popup-card .survey-answering-dots i { background: #6b9bd1; }
