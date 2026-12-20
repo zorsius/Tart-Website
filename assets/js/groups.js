@@ -38,7 +38,7 @@
     const options = Array.isArray(meta.options) ? meta.options : [];
     const answers = Array.isArray(meta.answers) ? meta.answers : [];
     const answering = !!meta.answering || (!answers.length && Number(meta.answerDueAt) > Date.now());
-    return `<div class="bubble bubble-survey"><div class="survey-popup">
+    return `<div class="survey-popup-card"><div class="survey-popup">
       <strong>${TP.icon('survey', 14)} ${esc(meta.question || message.text || '群聊问卷')}</strong>
       ${options.length ? `<div class="survey-options">${options.map(option => `<span>${esc(option)}</span>`).join('')}</div>` : ''}
       <div class="survey-answer-area">${answering ? `<div class="survey-answering"><span class="survey-answering-dots"><i></i><i></i><i></i></span>正在回答中</div>` : answers.length ? `<strong class="survey-answer-title">群成员的回答</strong>${answers.map(answer => `<div class="survey-answer-row"><span></span><p><b>${esc(answer.name)}</b>：${esc(answer.answer)}</p></div>`).join('')}` : ''}</div>
