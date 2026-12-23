@@ -229,6 +229,8 @@
 
   function srcFor(track) {
     if (!track) return '';
+    if (track.url) return track.url;
+    if (!track.blob) return '';
     if (!player.objectUrls[track.id]) player.objectUrls[track.id] = URL.createObjectURL(track.blob);
     return player.objectUrls[track.id];
   }
@@ -546,7 +548,8 @@
             </div>` : `<div class="music-empty">${TP.icon('music-note', 30)}<h3>还没有音乐</h3><p>从本地导入 MP3、WAV 或 M4A 文件。</p><button class="btn btn-primary btn-sm" id="importMusicEmpty">导入音乐</button></div>`}
           </section>
           <div class="music-import-hint">
-            ${TP.icon('file', 16)} 支持 MP3 / WAV / M4A / OGG · 文件只保存在本机
+            ${TP.icon('file', 16)} 支持本地 MP3 / WAV / M4A / OGG 或网络音频 URL
+            <button class="btn btn-secondary btn-sm" id="importMusicUrl">${TP.icon('globe', 14)} 链接导入</button>
           </div>
           <div class="settings-bottom-space"></div>
         </div>
@@ -612,6 +615,46 @@
       };
       root.querySelector('#importMusic').addEventListener('click', importMusic);
       root.querySelector('#importMusicEmpty')?.addEventListener('click', importMusic);
+      root.querySelector('#importMusicUrl')?.addEventListener('click', () => {
+        const handle = TP.ui.sheet({
+          title: '通过 URL 导入音乐',
+          subtitle: '填写可直接播放的 MP3 / M4A / WAV / OGG 网络地址。',
+          body: `<div class="form-stack">
+            <label class="field"><span>音频 URL</span><input id="musicUrlInput" type="url" inputmode="url" placeholder="https://example.com/song.mp3" autocomplete="off"></label>
+            <label class="field"><span>歌曲名（可选）</span><input id="musicUrlTitle" maxlength="60" placeholder="不填则使用链接文件名"></label>
+          </div>`,
+          footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="saveMusicUrl">导入</button>`
+        });
+        handle.card.querySelector('#saveMusicUrl').addEventListener('click', async () => {
+          const raw = handle.card.querySelector('#musicUrlInput').value.trim();
+          if (!raw) { TP.ui.toast('请填写音乐 URL', { type: 'error' }); return; }
+          let parsed;
+          try { parsed = new URL(raw, location.href); } catch (_) { TP.ui.toast('URL 格式不正确', { type: 'error' }); return; }
+          if (!['http:', 'https:'].includes(parsed.protocol)) { TP.ui.toast('只支持 http 或 https 链接', { type: 'error' }); return; }
+          let fallback = '网络音乐';
+          try {
+            const file = parsed.pathname.split('/').filter(Boolean).pop() || '';
+            fallback = decodeURIComponent(file).replace(/\.[^.]+$/, '') || fallback;
+          } catch (_) {}
+          const title = handle.card.querySelector('#musicUrlTitle').value.trim() || fallback;
+          await TP.db.put('music', {
+            id: uid('music'),
+            title,
+            artist: '网络音乐',
+            album: '',
+            fileName: parsed.href,
+            size: 0,
+            type: 'audio/url',
+            url: parsed.href,
+            isUrl: true,
+            createdAt: Date.now()
+          });
+          handle.close();
+          TP.ui.toast('URL 音乐已加入播放列表', { type: 'success' });
+          await refreshQueue();
+          TP.router.refresh();
+        });
+      });
       root.querySelector('#listenInviteBtn')?.addEventListener('click', async () => {
         const contacts = await TP.db.all('contacts');
         if (!contacts.length) { TP.ui.toast('还没有角色，先在联系人里添加一位', { type: 'error' }); return; }
