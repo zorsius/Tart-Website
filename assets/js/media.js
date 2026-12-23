@@ -549,7 +549,6 @@
           </section>
           <div class="music-import-hint">
             ${TP.icon('file', 16)} 支持本地 MP3 / WAV / M4A / OGG 或网络音频 URL
-            <button class="btn btn-secondary btn-sm" id="importMusicUrl">${TP.icon('globe', 14)} 链接导入</button>
           </div>
           <div class="settings-bottom-space"></div>
         </div>
@@ -613,9 +612,7 @@
         importInput.value = '';
         importInput.click();
       };
-      root.querySelector('#importMusic').addEventListener('click', importMusic);
-      root.querySelector('#importMusicEmpty')?.addEventListener('click', importMusic);
-      root.querySelector('#importMusicUrl')?.addEventListener('click', () => {
+      const openMusicUrlImport = () => {
         const handle = TP.ui.sheet({
           title: '通过 URL 导入音乐',
           subtitle: '填写可直接播放的 MP3 / M4A / WAV / OGG 网络地址。',
@@ -654,7 +651,20 @@
           await refreshQueue();
           TP.router.refresh();
         });
+      };
+      root.querySelector('#importMusic').addEventListener('click', () => {
+        TP.ui.actionSheet({
+          title: '导入音乐',
+          options: [
+            { label: '从本地文件导入', icon: 'file', value: 'local' },
+            { label: '通过 URL 链接导入', icon: 'globe', value: 'url' }
+          ]
+        }).then(value => {
+          if (value === 'local') importMusic();
+          if (value === 'url') openMusicUrlImport();
+        });
       });
+      root.querySelector('#importMusicEmpty')?.addEventListener('click', importMusic);
       root.querySelector('#listenInviteBtn')?.addEventListener('click', async () => {
         const contacts = await TP.db.all('contacts');
         if (!contacts.length) { TP.ui.toast('还没有角色，先在联系人里添加一位', { type: 'error' }); return; }
