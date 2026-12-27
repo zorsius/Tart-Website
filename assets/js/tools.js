@@ -372,6 +372,7 @@
           <div class="cards-toolbar card-library-toolbar">
             <div class="contacts-search">${TP.icon('search', 17)}<input id="cardSearch" placeholder="搜索当前字卡库" autocomplete="off"></div>
             <div class="cards-toolbar-actions">
+              <button class="cards-import-btn" id="exportCards">${TP.icon('download', 16)} 导出字卡</button>
               <button class="cards-import-btn" id="dedupeCards">${TP.icon('search', 16)} 查重</button>
               <button class="cards-import-btn" id="bulkImportCards">${TP.icon('upload', 16)} 导入文字</button>
               <button class="cards-import-btn" id="importJsonCards">${TP.icon('upload', 16)} 导入 JSON</button>
@@ -411,6 +412,7 @@
       const importBtn = root.querySelector('#bulkImportCards');
       const jsonImportBtn = root.querySelector('#importJsonCards');
       const dedupeBtn = root.querySelector('#dedupeCards');
+      const exportCardsBtn = root.querySelector('#exportCards');
 
       async function reload({ keepQuery = true } = {}) {
         [cards, groups, contacts] = await Promise.all([TP.db.all('cards'), TP.db.all('cardGroups'), TP.db.all('contacts')]);
@@ -856,6 +858,55 @@
         state.query = search.value.trim();
         state.limit = document.documentElement.classList.contains('ios-safe') ? 60 : 120;
         renderContent();
+      });
+      exportCardsBtn.addEventListener('click', () => {
+        const groupsAll = groups.slice().sort((a, b) => (a.scope || '').localeCompare(b.scope || '') || (a.name || '').localeCompare(b.name || ''));
+        const ungrouped = cards.filter(card => !card.groupId);
+        if (!groupsAll.length && !ungrouped.length) {
+          TP.ui.toast('还没有可以导出的字卡或卡组', { type: 'error' });
+          return;
+        }
+        const rows = groupsAll.map(group => {
+          const count = cards.filter(card => card.groupId === group.id).length;
+          return `<label class="check-row"><input type="checkbox" data-export-card-group value="${escAttr(group.id)}"><span><strong>${esc(group.name || '未命名分组')}</strong><small>${count} 张字卡 · ${esc(group.kind || 'text')} · ${esc(group.scope === 'character' ? '角色专属' : group.scope === 'user' ? '我的' : '公共')}</small></span></label>`;
+        }).join('');
+        const handle = TP.ui.sheet({
+          title: '导出字卡',
+          subtitle: '勾选要导出的卡组，生成 JSON 文件保存到手机。',
+          body: `<div class="form-stack">
+            <div class="backup-category-list">
+              ${rows}
+              ${ungrouped.length ? `<label class="check-row"><input type="checkbox" data-export-card-group value="__ungrouped"><span><strong>未分组字卡</strong><small>${ungrouped.length} 张字卡</small></span></label>` : ''}
+            </div>
+            <button class="btn btn-ghost btn-sm" id="toggleAllExportCards">全选 / 取消全选</button>
+          </div>`,
+          footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="saveCardsExport">导出 JSON</button>`
+        });
+        const checks = () => Array.from(handle.card.querySelectorAll('[data-export-card-group]'));
+        handle.card.querySelector('#toggleAllExportCards').addEventListener('click', () => {
+          const boxes = checks();
+          const all = boxes.every(box => box.checked);
+          boxes.forEach(box => { box.checked = !all; });
+        });
+        handle.card.querySelector('#saveCardsExport').addEventListener('click', () => {
+          const selected = new Set(checks().filter(box => box.checked).map(box => box.value));
+          if (!selected.size) { TP.ui.toast('请至少勾选一个卡组', { type: 'error' }); return; }
+          const includeUngrouped = selected.has('__ungrouped');
+          const groupRows = groupsAll.filter(group => selected.has(group.id));
+          const cardRows = cards.filter(card => (card.groupId && selected.has(card.groupId)) || (!card.groupId && includeUngrouped));
+          const payload = {
+            app: 'TartPhone',
+            category: 'cards',
+            categoryLabel: '字卡与卡组',
+            categories: { cards: true },
+            exportedAt: new Date().toISOString(),
+            data: { cards: cardRows, cardGroups: groupRows }
+          };
+          const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+          TP.files.downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), `Tart字卡导出-${stamp}.json`);
+          handle.close();
+          TP.ui.toast(`已导出 ${cardRows.length} 张字卡`, { type: 'success' });
+        });
       });
       dedupeBtn.addEventListener('click', openDedupePanel);
       root.querySelector('#bulkImportCards').addEventListener('click', () => {

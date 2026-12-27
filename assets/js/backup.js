@@ -212,6 +212,27 @@
     await restoreBackup(merged, selectedCats);
   }
 
+  async function moveMissingRoleCardsToPublic() {
+    const contacts = await TP.db.all('contacts');
+    const contactIds = new Set(contacts.map(c => c.id));
+    const groups = await TP.db.all('cardGroups');
+    for (const group of groups) {
+      if (group.scope === 'character' && (!group.ownerId || !contactIds.has(group.ownerId))) {
+        group.scope = 'public';
+        group.ownerId = '';
+        await TP.db.put('cardGroups', group);
+      }
+    }
+    const cards = await TP.db.all('cards');
+    for (const card of cards) {
+      if (card.scope === 'character' && (!card.ownerId || !contactIds.has(card.ownerId))) {
+        card.scope = 'public';
+        card.ownerId = '';
+        await TP.db.put('cards', card);
+      }
+    }
+  }
+
   async function restoreBackup(payload, selectedCats) {
     const available = payload.categories || {};
     const cats = selectedCats.filter(c => available[c.key] || c.stores.some(s => Array.isArray(payload.data[s])));
@@ -238,6 +259,11 @@
         await TP.db.setMeta('settings', settings);
       }
       if (cats.some(c => c.key === 'cards')) {
+        // Only a cards-only backup uses the public fallback; combined backups
+        // keep role-owned libraries untouched.
+        if (cats.length === 1 && cats[0].key === 'cards') {
+          await moveMissingRoleCardsToPublic();
+        }
         const groups = await TP.db.all('cardGroups');
         const cards = await TP.db.all('cards');
         for (const card of cards) {
