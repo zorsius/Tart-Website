@@ -2467,3 +2467,29 @@ html.keyboard-open .group-chat-view {
   max-width: 100% !important;
   box-sizing: border-box !important;
 }
+
+.chat-skin-liquid .liquid-nav-right {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  flex-wrap: nowrap !important;
+}
+.chat-skin-liquid .liquid-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+}
+.chat-skin-liquid .liquid-quote {
+  margin-top: 5px !important;
+  padding-left: 0 !important;
+  font-size: 10px !important;
+  text-align: left !important;
+}
+.chat-skin-liquid .msg-avatar.avatar,
+.chat-skin-liquid .msg-row.mine .msg-avatar.avatar {
+  width: 36px !important;
+  height: 36px !important;
+}
+.chat-skin-liquid .msg-avatar.avatar img { border-radius: 3px !important; }
