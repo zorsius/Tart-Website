@@ -927,9 +927,11 @@
             <span class="liquid-online">Tart Online</span>
           </button>
           <div class="chat-nav-right liquid-nav-right">
-            <button class="chat-more liquid-circle" id="groupMore" aria-label="群聊信息">${TP.icon('ellipsis', 22)}</button>
-            <button class="chat-call-btn liquid-circle" id="groupVoiceCall" aria-label="群语音通话">${TP.icon('phone', 18)}</button>
-            <button class="chat-call-btn liquid-circle" id="groupVideoCall" aria-label="群视频通话">${TP.icon('video', 18)}</button>
+            <div class="liquid-actions">
+              <button class="chat-more liquid-circle" id="groupMore" aria-label="群聊信息">${TP.icon('ellipsis', 22)}</button>
+              <button class="chat-call-btn liquid-circle" id="groupVoiceCall" aria-label="群语音通话">${TP.icon('phone', 18)}</button>
+              <button class="chat-call-btn liquid-circle" id="groupVideoCall" aria-label="群视频通话">${TP.icon('video', 18)}</button>
+            </div>
             <span class="liquid-quote">你是我的第二颗心脏<br>和<br>第七根肋骨。</span>
           </div>
         </header>` : `<header class="chat-navbar tart-glass">
