@@ -860,40 +860,64 @@
         renderContent();
       });
       exportCardsBtn.addEventListener('click', () => {
-        const groupsAll = groups.slice().sort((a, b) => (a.scope || '').localeCompare(b.scope || '') || (a.name || '').localeCompare(b.name || ''));
-        const ungrouped = cards.filter(card => !card.groupId);
-        if (!groupsAll.length && !ungrouped.length) {
-          TP.ui.toast('还没有可以导出的字卡或卡组', { type: 'error' });
+        const kinds = ['text', 'pat', 'note'];
+        const labels = { text: '文字', pat: '拍一拍', note: '备注' };
+        const groupsAll = groups.filter(group => kinds.includes(group.kind || 'text'))
+          .sort((a, b) => (a.scope || '').localeCompare(b.scope || '') || (a.name || '').localeCompare(b.name || ''));
+        const exportable = cards.filter(card => kinds.includes(card.kind || 'text'));
+        if (!groupsAll.length && !exportable.length) {
+          TP.ui.toast('还没有可以导出的文字、拍一拍或备注字卡', { type: 'error' });
           return;
         }
-        const rows = groupsAll.map(group => {
-          const count = cards.filter(card => card.groupId === group.id).length;
-          return `<label class="check-row"><input type="checkbox" data-export-card-group value="${escAttr(group.id)}"><span><strong>${esc(group.name || '未命名分组')}</strong><small>${count} 张字卡 · ${esc(group.kind || 'text')} · ${esc(group.scope === 'character' ? '角色专属' : group.scope === 'user' ? '我的' : '公共')}</small></span></label>`;
+        const panelHTML = kinds.map(kind => {
+          const kindGroups = groupsAll.filter(group => (group.kind || 'text') === kind);
+          const ungrouped = exportable.filter(card => (card.kind || 'text') === kind && !card.groupId);
+          const rows = kindGroups.map(group => {
+            const count = cards.filter(card => card.groupId === group.id).length;
+            return `<label class="check-row"><input type="checkbox" data-export-card-group value="${escAttr(group.id)}"><span><strong>${esc(group.name || '未命名分组')}</strong><small>${count} 张字卡 · ${esc(group.scope === 'character' ? '角色专属' : group.scope === 'user' ? '我的' : '公共')}</small></span></label>`;
+          }).join('');
+          return `<div class="card-export-panel" data-export-panel="${kind}" ${kind === 'text' ? '' : 'hidden'}>
+            ${rows}
+            ${ungrouped.length ? `<label class="check-row"><input type="checkbox" data-export-card-group value="__ungrouped_${kind}"><span><strong>未分组${labels[kind]}</strong><small>${ungrouped.length} 张字卡</small></span></label>` : ''}
+            ${!rows && !ungrouped.length ? '<p class="form-hint">这个分栏里还没有可导出的内容。</p>' : ''}
+          </div>`;
         }).join('');
         const handle = TP.ui.sheet({
           title: '导出字卡',
-          subtitle: '勾选要导出的卡组，生成 JSON 文件保存到手机。',
+          subtitle: '按文字 / 拍一拍 / 备注分栏，勾选要导出的卡组后生成 JSON。',
           body: `<div class="form-stack">
-            <div class="backup-category-list">
-              ${rows}
-              ${ungrouped.length ? `<label class="check-row"><input type="checkbox" data-export-card-group value="__ungrouped"><span><strong>未分组字卡</strong><small>${ungrouped.length} 张字卡</small></span></label>` : ''}
-            </div>
-            <button class="btn btn-ghost btn-sm" id="toggleAllExportCards">全选 / 取消全选</button>
+            <div class="card-export-tabs">${kinds.map(kind => `<button type="button" class="${kind === 'text' ? 'active' : ''}" data-export-kind-tab="${kind}">${labels[kind]}</button>`).join('')}</div>
+            <div class="backup-category-list card-export-panels">${panelHTML}</div>
+            <button class="btn btn-ghost btn-sm" id="toggleAllExportCards">全选 / 取消全选当前分栏</button>
           </div>`,
           footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="saveCardsExport">导出 JSON</button>`
         });
         const checks = () => Array.from(handle.card.querySelectorAll('[data-export-card-group]'));
+        let activeKind = 'text';
+        handle.card.querySelectorAll('[data-export-kind-tab]').forEach(tab => {
+          tab.addEventListener('click', () => {
+            activeKind = tab.dataset.exportKindTab;
+            handle.card.querySelectorAll('[data-export-kind-tab]').forEach(btn => btn.classList.toggle('active', btn === tab));
+            handle.card.querySelectorAll('[data-export-panel]').forEach(panel => { panel.hidden = panel.dataset.exportPanel !== activeKind; });
+          });
+        });
         handle.card.querySelector('#toggleAllExportCards').addEventListener('click', () => {
-          const boxes = checks();
-          const all = boxes.every(box => box.checked);
+          const panel = handle.card.querySelector(`[data-export-panel="${activeKind}"]`);
+          const boxes = panel ? Array.from(panel.querySelectorAll('[data-export-card-group]')) : [];
+          const all = boxes.length && boxes.every(box => box.checked);
           boxes.forEach(box => { box.checked = !all; });
         });
         handle.card.querySelector('#saveCardsExport').addEventListener('click', () => {
           const selected = new Set(checks().filter(box => box.checked).map(box => box.value));
-          if (!selected.size) { TP.ui.toast('请至少勾选一个卡组', { type: 'error' }); return; }
-          const includeUngrouped = selected.has('__ungrouped');
+          if (!selected.size) { TP.ui.toast('请至少勾选一个字卡或卡组', { type: 'error' }); return; }
+          const ungroupedKinds = new Set(kinds.filter(kind => selected.has(`__ungrouped_${kind}`)));
           const groupRows = groupsAll.filter(group => selected.has(group.id));
-          const cardRows = cards.filter(card => (card.groupId && selected.has(card.groupId)) || (!card.groupId && includeUngrouped));
+          const cardRows = cards.filter(card => {
+            const kind = card.kind || 'text';
+            if (!kinds.includes(kind)) return false;
+            if (card.groupId && selected.has(card.groupId)) return true;
+            return !card.groupId && ungroupedKinds.has(kind);
+          });
           const payload = {
             app: 'TartPhone',
             category: 'cards',

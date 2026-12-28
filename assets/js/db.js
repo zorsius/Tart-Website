@@ -56,11 +56,15 @@
       };
       req.onsuccess = () => {
         const db = req.result;
-        db.onversionchange = () => db.close();
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        db.onclose = () => { dbPromise = null; };
         resolve(db);
       };
-      req.onerror = () => reject(req.error);
-      req.onblocked = () => reject(new Error('数据库被其他页面占用，请关闭其他标签页'));
+      req.onerror = () => { dbPromise = null; reject(req.error); };
+      req.onblocked = () => { dbPromise = null; reject(new Error('数据库被其他页面占用，请关闭其他标签页')); };
     });
     return dbPromise;
   }
@@ -72,15 +76,31 @@
   }
 
   async function all(storeName) {
-    const db = await open();
-    const tx = db.transaction(storeName, 'readonly');
-    return requestToPromise(tx.objectStore(storeName).getAll());
+    try {
+      const db = await open();
+      const tx = db.transaction(storeName, 'readonly');
+      return await requestToPromise(tx.objectStore(storeName).getAll());
+    } catch (err) {
+      // WebKit can invalidate the cached connection after a long background
+      // period. Reopen once before surfacing the error.
+      dbPromise = null;
+      const db = await open();
+      const tx = db.transaction(storeName, 'readonly');
+      return await requestToPromise(tx.objectStore(storeName).getAll());
+    }
   }
 
   async function count(storeName) {
-    const db = await open();
-    const tx = db.transaction(storeName, 'readonly');
-    return requestToPromise(tx.objectStore(storeName).count());
+    try {
+      const db = await open();
+      const tx = db.transaction(storeName, 'readonly');
+      return await requestToPromise(tx.objectStore(storeName).count());
+    } catch (err) {
+      dbPromise = null;
+      const db = await open();
+      const tx = db.transaction(storeName, 'readonly');
+      return await requestToPromise(tx.objectStore(storeName).count());
+    }
   }
 
   async function put(storeName, value) {
@@ -221,6 +241,68 @@
     return put('meta', { key, value });
   }
 
+  async function clearTranslationsOnce() {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('messages', 'readwrite');
+      const store = tx.objectStore('messages');
+      let count = 0;
+      const req = store.openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) return;
+        const message = cursor.value;
+        if (message && message.meta && (message.meta.translation || message.meta.translatedAt)) {
+          const meta = { ...message.meta };
+          delete meta.translation;
+          delete meta.translatedAt;
+          cursor.update({ ...message, meta });
+          count++;
+        }
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve(count);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('翻译缓存清理失败'));
+    });
+  }
+
+  async function messageImageRefsOnce() {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('messages', 'readonly');
+      const refs = [];
+      const req = tx.objectStore('messages').openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(refs); return; }
+        const message = cursor.value;
+        if (message?.imageUrl) refs.push(message.imageUrl);
+        if (message?.stickerUrl) refs.push(message.stickerUrl);
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function clearTranslations() {
+    try { return await clearTranslationsOnce(); }
+    catch (err) {
+      dbPromise = null;
+      return await clearTranslationsOnce();
+    }
+  }
+
+  async function messageImageRefs() {
+    try { return await messageImageRefsOnce(); }
+    catch (err) {
+      dbPromise = null;
+      return await messageImageRefsOnce();
+    }
+  }
+
   async function transaction(storeNames, mode, executor) {
     const db = await open();
     return new Promise((resolve, reject) => {
@@ -240,6 +322,7 @@
   window.TP.db = {
     open, get, all, count, put, bulkPut, remove, clear, getAllBy, getMeta, setMeta, transaction,
     recentMessages, messagesBefore, latestMessage, photosBefore, momentsBefore, latestPhoto,
+    clearTranslations, messageImageRefs,
     stores: STORES
   };
 })();

@@ -148,9 +148,9 @@
   }
 
   async function cleanupChatHistory() {
-    const messages = await TP.db.all('messages');
-    if (!messages.length) { TP.ui.toast('没有聊天记录可以清理', { type: 'default' }); return; }
-    const ok = await TP.ui.dialog({ title: '清空所有角色聊天记录？', message: `将删除 ${messages.length} 条聊天与群聊消息。角色、字卡、朋友圈、论坛、信件不会被删除。`, confirmText: '清空聊天记录', danger: true });
+    const messageCount = await TP.db.count('messages');
+    if (!messageCount) { TP.ui.toast('没有聊天记录可以清理', { type: 'default' }); return; }
+    const ok = await TP.ui.dialog({ title: '清空所有角色聊天记录？', message: `将删除 ${messageCount} 条聊天与群聊消息。角色、字卡、朋友圈、论坛、信件不会被删除。`, confirmText: '清空聊天记录', danger: true });
     if (!ok) return;
     await TP.db.clear('messages');
     TP.ui.toast('聊天记录已清空', { type: 'success' });
@@ -173,13 +173,13 @@
   }
 
   async function cleanupOrphanImages() {
-    const [stickers, cards, messages, contacts] = await Promise.all([
-      TP.db.all('stickers'), TP.db.all('cards'), TP.db.all('messages'), TP.db.all('contacts')
+    const [stickers, cards, messageRefs, contacts] = await Promise.all([
+      TP.db.all('stickers'), TP.db.all('cards'), TP.db.messageImageRefs(), TP.db.all('contacts')
     ]);
     const refs = new Set();
     const add = value => { if (typeof value === 'string' && value) refs.add(value); };
     for (const card of cards) add(card.dataUrl);
-    for (const message of messages) { add(message.imageUrl); add(message.stickerUrl); }
+    for (const value of messageRefs) add(value);
     for (const contact of contacts) { add(contact.avatar); add(contact.chatBg); }
     add(TP.settings.wallpaper); add(TP.settings.lockWallpaper);
     const orphans = stickers.filter(item => item.dataUrl && !refs.has(item.dataUrl));
@@ -193,18 +193,16 @@
   }
 
   async function cleanupTranslations() {
-    const messages = await TP.db.all('messages');
-    const hits = messages.filter(m => m.meta?.translation || m.meta?.translatedAt);
-    if (!hits.length) { TP.ui.toast('没有 AI 翻译缓存', { type: 'default' }); return; }
-    const ok = await TP.ui.dialog({ title: '清理 AI 翻译缓存？', message: `将清除 ${hits.length} 条消息的翻译结果，原文和聊天记录不会删除。`, confirmText: '清理缓存', danger: true });
+    const ok = await TP.ui.dialog({ title: '清理 AI 翻译缓存？', message: '将清除所有消息的翻译结果，原文和聊天记录不会删除。', confirmText: '清理缓存', danger: true });
     if (!ok) return;
-    for (const message of hits) {
-      delete message.meta.translation;
-      delete message.meta.translatedAt;
-      await TP.db.put('messages', message);
+    try {
+      const count = await TP.db.clearTranslations();
+      TP.ui.toast(count ? `已清理 ${count} 条翻译缓存` : '没有 AI 翻译缓存', { type: count ? 'success' : 'default' });
+      TP.router.refresh();
+    } catch (err) {
+      console.warn('Clear translation cache failed:', err);
+      TP.ui.toast('翻译缓存清理失败，请重试', { type: 'error' });
     }
-    TP.ui.toast(`已清理 ${hits.length} 条翻译缓存`, { type: 'success' });
-    TP.router.refresh();
   }
 
   async function resetChatBeautify() {
@@ -1153,9 +1151,12 @@
       // Counting is cheap; loading every message/photo/card just to estimate
       // per-store sizes can exhaust an iPhone WebView. The browser's storage
       // estimate still provides the overall usage below.
-      await Promise.all(storeNames.map(async name => {
+      // Serialize counts on mobile instead of opening 15 concurrent
+      // transactions; concurrent IndexedDB transactions were one source of
+      // the iOS "internal error" crash on the storage page.
+      for (const name of storeNames) {
         counts[name] = await TP.db.count(name).catch(() => 0);
-      }));
+      }
       let estimate = { usage: 0, quota: 0 };
       try { estimate = await navigator.storage.estimate(); } catch (_) {}
       let persisted = false;
@@ -1227,7 +1228,12 @@
       const cleanupActions = { chat: cleanupChatHistory, cards: cleanupInvalidCards, images: cleanupOrphanImages, translations: cleanupTranslations, beautify: resetChatBeautify };
       root.querySelectorAll('[data-cleanup]').forEach(el => el.addEventListener('click', () => {
         const action = cleanupActions[el.dataset.cleanup];
-        if (action) action();
+        if (action) {
+          Promise.resolve().then(() => action()).catch(err => {
+            console.warn('Cleanup action failed:', err);
+            TP.ui.toast('清理操作失败，请重试', { type: 'error' });
+          });
+        }
       }));
       root.querySelector('[data-action="clear-all"]').addEventListener('click', async () => {
         const ok = await TP.ui.dialog({ title: '清空所有数据？', message: '聊天、角色、信件、照片、音乐、自建字卡与动态都会被永久删除；系统自带的 emoji 字卡会保留。建议先导出备份。', confirmText: '继续', danger: true });
