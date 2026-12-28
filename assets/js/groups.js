@@ -919,8 +919,10 @@
         ${bubbleStyle}
         ${liquidSkin ? `<header class="chat-navbar liquid-nav">
           <button class="chat-back js-nav-back liquid-back" aria-label="返回">
-            <span class="liquid-avatars">${TP.ui.avatar(group, 32)}${TP.ui.avatar(TP.settings.user, 32)}</span>
-            <span class="liquid-name">${esc(group.name)}</span>
+            <span class="liquid-capsule">
+              <span class="liquid-avatars">${TP.ui.avatar(TP.settings.user, 34)}<b class="liquid-amp">&amp;</b>${TP.ui.avatar(group, 34)}</span>
+              <span class="liquid-name">${esc(group.name)}</span>
+            </span>
             <span class="liquid-online">Tart Online</span>
           </button>
           <div class="chat-nav-right liquid-nav-right">
@@ -943,7 +945,12 @@
             <button class="quote-close" id="groupQuoteClose" aria-label="取消引用">${TP.icon('x', 16)}</button>
           </div>
           <div class="chat-composer">
-            ${(smsSkin || liquidSkin) ? `<button class="composer-tool ios6-plus" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
+            ${liquidSkin ? `<button class="composer-tool ios6-plus liquid-plus" id="groupPlusToggle" aria-label="更多"><svg viewBox="0 0 24 24" width="27" height="24" aria-hidden="true"><defs><pattern id="liquidCloudStripes" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2" height="4" fill="#111"/><rect x="2" width="2" height="4" fill="transparent"/></pattern></defs><path d="M17.5 19a4.5 4.5 0 0 0 .5-9 6 6 0 0 0-11.6 1.5A4 4 0 0 0 6 19h11.5Z" fill="url(#liquidCloudStripes)"/></svg></button>
+            <div class="composer-input-wrap ios6-capsule sms-capsule liquid-input-capsule">
+              <input id="groupInput" type="text" placeholder="Tart Online" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other">
+            </div>
+            <button class="composer-tool ios6-emoji liquid-emoji-btn" id="groupEmojiToggle" aria-label="表情">${TP.icon('smile', 21)}</button>
+            <button class="send-btn ios6-send sms-send liquid-send" id="groupSend" disabled>Send</button>` : smsSkin ? `<button class="composer-tool ios6-plus" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
             <div class="composer-input-wrap ios6-capsule sms-capsule">
               <input id="groupInput" type="text" placeholder="短信" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other">
               <button class="composer-tool ios6-emoji" id="groupEmojiToggle" aria-label="表情">${TP.icon('smile', 21)}</button>
@@ -1016,6 +1023,9 @@
       const members = (group.memberIds || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
       const groupMessagesEl = root.querySelector('#groupMessages');
       markMessageContinuation(groupMessagesEl);
+      const groupContinuationObserver = new MutationObserver(() => markMessageContinuation(groupMessagesEl));
+      groupContinuationObserver.observe(groupMessagesEl, { childList: true });
+      if (ctx) ctx.onDestroy(() => groupContinuationObserver.disconnect());
       const loadEarlierBtn = root.querySelector('#groupLoadEarlier');
       if (loadEarlierBtn && groupMessagesEl) {
         loadEarlierBtn.addEventListener('click', async () => {
