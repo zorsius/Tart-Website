@@ -28,7 +28,7 @@
     // iPhone WebKit is much more likely to be killed while decoding a long
     // image-heavy history. Keep the same history available through
     // "查看更早之前的消息", but start with a smaller DOM on iOS.
-    return document.documentElement.classList.contains('ios-safe') ? 60 : 120;
+    return document.documentElement.classList.contains('ios-safe') ? 45 : 120;
   }
 
   function isActiveChat(contactId) {
@@ -1842,7 +1842,7 @@
             <button class="quote-close" id="quoteClose" aria-label="取消引用">${TP.icon('x', 16)}</button>
           </div>
           <div class="chat-composer">
-            ${liquidSkin ? `<button class="composer-tool ios6-plus liquid-plus" id="plusToggle" aria-label="更多"><svg viewBox="0 0 24 24" width="27" height="24" aria-hidden="true"><defs><pattern id="liquidCloudStripes" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2" height="4" fill="#111"/><rect x="2" width="2" height="4" fill="transparent"/></pattern></defs><path d="M17.5 19a4.5 4.5 0 0 0 .5-9 6 6 0 0 0-11.6 1.5A4 4 0 0 0 6 19h11.5Z" fill="url(#liquidCloudStripes)"/><path d="M17.5 19a4.5 4.5 0 0 0 .5-9 6 6 0 0 0-11.6 1.5A4 4 0 0 0 6 19h11.5Z" fill="none" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
+            ${liquidSkin ? `<button class="composer-tool ios6-plus liquid-plus" id="plusToggle" aria-label="更多"><svg viewBox="0 0 24 24" width="27" height="24" aria-hidden="true"><defs><pattern id="liquidCloudStripes" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2" height="4" fill="#111"/><rect x="2" width="2" height="4" fill="transparent"/></pattern></defs><path d="M17.5 19a4.5 4.5 0 0 0 .5-9 6 6 0 0 0-11.6 1.5A4 4 0 0 0 6 19h11.5Z" fill="url(#liquidCloudStripes)"/></svg></button>
             <div class="composer-input-wrap ios6-capsule sms-capsule liquid-input-capsule">
               <input id="chatInput" type="text" placeholder="${locked ? '聊天已被锁定' : 'Tart Online'}" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other" ${locked ? 'disabled' : ''}>
             </div>
@@ -2245,8 +2245,11 @@
       // whenever the chat becomes visible again.
       let syncingVisibleMessages = false;
       async function syncVisibleMessages() {
-        // Do not check document.hidden here: some Android WebViews keep reporting
-        // hidden=true after returning, which used to stop all reconciliation.
+        // Android WebViews can keep reporting hidden=true after returning, so
+        // only skip hidden work on iOS where background polling drains memory.
+        if (document.hidden && document.documentElement.classList.contains('ios-safe')) return;
+        // Do not check document.hidden here for Android: some WebViews keep
+        // reporting hidden=true after returning, which used to stop reconciliation.
         if (syncingVisibleMessages) return;
         syncingVisibleMessages = true;
         try {
@@ -2473,7 +2476,7 @@
       window.addEventListener('pageshow', onDocumentVisible);
       // Last-resort reconciliation: some WebViews drop custom events entirely
       // while a tab is frozen; a lightweight visible-only poll catches them.
-      const visibleSyncTimer = setInterval(syncVisibleMessages, 5000);
+      const visibleSyncTimer = setInterval(syncVisibleMessages, 10000);
       setTimeout(() => { maybeShowAvatarPrompt(); maybeShowUserAvatarPrompt(); maybeShowUserLockPrompt(); }, 500);
       ctx.onDestroy(() => {
         clearInterval(visibleSyncTimer);
