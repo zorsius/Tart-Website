@@ -466,7 +466,7 @@
               </button>
               <button class="theme-mode-card ${s.chatSkin === 'liquid' ? 'selected' : ''}" data-chat-skin="liquid">
                 <span class="chat-skin-preview liquid-skin"><i></i><i></i><i></i></span>
-                <span class="material-copy"><strong>液态玻璃</strong><small>白色液态玻璃顶栏、漫画气泡与方形拍立得头像</small></span>
+                <span class="material-copy"><strong>Tart Online</strong><small>白色液态玻璃顶栏、漫画气泡与方形拍立得头像</small></span>
                 <span class="choice-check">${TP.icon('check', 12)}</span>
               </button>
             </div>
@@ -619,7 +619,7 @@
           // Apply immediately so a cached preview/back button cannot leave the
           // selection showing the old iOS6 skin after saving.
           await TP.theme.updateSettings({ chatSkin: draft.chatSkin });
-          TP.ui.toast(draft.chatSkin === 'liquid' ? '已切换液态玻璃聊天美化' : draft.chatSkin === 'pink' ? '已切换粉色 iOS6 皮肤' : draft.chatSkin === 'ios6' ? '已切换仿 iOS6 皮肤' : draft.chatSkin === 'sms' ? '已切换仿 iOS 短信皮肤' : '已切换初始聊天美化', { type: 'success', duration: 1400 });
+          TP.ui.toast(draft.chatSkin === 'liquid' ? '已切换 Tart Online 聊天美化' : draft.chatSkin === 'pink' ? '已切换粉色 iOS6 皮肤' : draft.chatSkin === 'ios6' ? '已切换仿 iOS6 皮肤' : draft.chatSkin === 'sms' ? '已切换仿 iOS 短信皮肤' : '已切换初始聊天美化', { type: 'success', duration: 1400 });
         });
       });
       const fontScaleInput = root.querySelector('#fontScaleInput');
