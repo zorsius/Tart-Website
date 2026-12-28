@@ -2493,3 +2493,60 @@ html.keyboard-open .group-chat-view {
   height: 36px !important;
 }
 .chat-skin-liquid .msg-avatar.avatar img { border-radius: 3px !important; }
+
+/* Tart Online: transparent overlay header over scrolling messages */
+.chat-skin-liquid .chat-navbar.liquid-nav {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  z-index: 20 !important;
+  pointer-events: none !important;
+}
+.chat-skin-liquid .liquid-nav::after { display: none !important; content: none !important; }
+.chat-skin-liquid .liquid-back,
+.chat-skin-liquid .liquid-nav-right,
+.chat-skin-liquid .liquid-actions,
+.chat-skin-liquid .liquid-circle {
+  pointer-events: auto !important;
+}
+.chat-skin-liquid .chat-scroll {
+  padding-top: 160px !important;
+}
+.chat-skin-liquid .liquid-quote { display: none !important; }
+.chat-skin-liquid .liquid-online {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 13px !important;
+  border-radius: 12px !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.96), rgba(240,247,255,.78)) !important;
+  border: 1px solid #e2e6eb !important;
+  box-shadow: none !important;
+  color: #111 !important;
+  font-size: 15px !important;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.chat-skin-liquid .liquid-capsule {
+  background: linear-gradient(145deg, rgba(255,255,255,.96), rgba(238,246,255,.78)) !important;
+  border: 1px solid #e2e6eb !important;
+  box-shadow: none !important;
+}
+.chat-skin-liquid .liquid-circle {
+  background: linear-gradient(145deg, rgba(255,255,255,.96), rgba(238,246,255,.78)) !important;
+  border: 1px solid #e2e6eb !important;
+  box-shadow: none !important;
+}
+.chat-skin-liquid .chat-lock-banner,
+.chat-skin-liquid .user-lock-play {
+  margin-top: 160px !important;
+  position: relative;
+  z-index: 21;
+}
+.chat-skin-liquid:has(> .chat-lock-banner) .chat-scroll,
+.chat-skin-liquid:has(> .user-lock-play) .chat-scroll {
+  padding-top: 0 !important;
+}
