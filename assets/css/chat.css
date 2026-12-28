@@ -2556,3 +2556,29 @@ html.ios-safe .chat-messages .msg-row {
   content-visibility: auto;
   contain-intrinsic-size: auto 64px;
 }
+
+/* Tart Online header typography */
+.chat-skin-liquid .liquid-capsule {
+  padding: 6px 15px 6px 8px !important;
+  border-radius: 26px !important;
+}
+.chat-skin-liquid .liquid-avatars .avatar {
+  width: 34px !important;
+  height: 34px !important;
+  flex: 0 0 34px !important;
+}
+.chat-skin-liquid .liquid-name {
+  max-width: 80px;
+  font-size: 13px !important;
+}
+.chat-skin-liquid .liquid-amp {
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: #111;
+}
+.chat-skin-liquid .liquid-online {
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  padding: 5px 11px !important;
+  border-radius: 10px !important;
+}
