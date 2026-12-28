@@ -464,6 +464,11 @@
                 <span class="material-copy"><strong>仿 iOS 短信</strong><small>透明顶栏、黑色背景和磨砂玻璃气泡</small></span>
                 <span class="choice-check">${TP.icon('check', 12)}</span>
               </button>
+              <button class="theme-mode-card ${s.chatSkin === 'liquid' ? 'selected' : ''}" data-chat-skin="liquid">
+                <span class="chat-skin-preview liquid-skin"><i></i><i></i><i></i></span>
+                <span class="material-copy"><strong>液态玻璃</strong><small>白色液态玻璃顶栏、漫画气泡与方形拍立得头像</small></span>
+                <span class="choice-check">${TP.icon('check', 12)}</span>
+              </button>
             </div>
             <p class="group-note">同时作用于角色聊天和群聊；角色填写过自定义气泡 CSS 时仍优先显示自定义气泡。</p>
           </section>
@@ -577,7 +582,7 @@
       const draft = {
         theme: TP.settings.theme || 'system',
         systemTextColor: TP.settings.systemTextColor || 'auto',
-        chatSkin: ['ios6', 'pink', 'sms'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default',
+        chatSkin: ['ios6', 'pink', 'sms', 'liquid'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default',
         fontScale: TP.settings.fontScale || 100,
         appWheelSide: TP.settings.appWheelSide === 'right' ? 'right' : 'left',
         wallpaper: TP.settings.wallpaper,
@@ -609,12 +614,12 @@
       });
       root.querySelectorAll('[data-chat-skin]').forEach(btn => {
         btn.addEventListener('click', async () => {
-          draft.chatSkin = ['ios6', 'pink', 'sms'].includes(btn.dataset.chatSkin) ? btn.dataset.chatSkin : 'default';
+          draft.chatSkin = ['ios6', 'pink', 'sms', 'liquid'].includes(btn.dataset.chatSkin) ? btn.dataset.chatSkin : 'default';
           select('[data-chat-skin]', 'chatSkin', draft.chatSkin);
           // Apply immediately so a cached preview/back button cannot leave the
           // selection showing the old iOS6 skin after saving.
           await TP.theme.updateSettings({ chatSkin: draft.chatSkin });
-          TP.ui.toast(draft.chatSkin === 'pink' ? '已切换粉色 iOS6 皮肤' : draft.chatSkin === 'ios6' ? '已切换仿 iOS6 皮肤' : '已切换初始聊天美化', { type: 'success', duration: 1400 });
+          TP.ui.toast(draft.chatSkin === 'liquid' ? '已切换液态玻璃聊天美化' : draft.chatSkin === 'pink' ? '已切换粉色 iOS6 皮肤' : draft.chatSkin === 'ios6' ? '已切换仿 iOS6 皮肤' : draft.chatSkin === 'sms' ? '已切换仿 iOS 短信皮肤' : '已切换初始聊天美化', { type: 'success', duration: 1400 });
         });
       });
       const fontScaleInput = root.querySelector('#fontScaleInput');

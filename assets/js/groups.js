@@ -78,6 +78,18 @@
     });
   }
 
+  function markMessageContinuation(container) {
+    if (!container) return;
+    let previous = null;
+    container.querySelectorAll('.msg-row').forEach(row => {
+      const sender = row.dataset.sender || '';
+      const roleId = row.dataset.roleId || '';
+      const same = previous && sender && previous.sender === sender && (sender !== 'role' || previous.roleId === roleId);
+      row.classList.toggle('msg-continuation', !!same);
+      previous = { sender, roleId };
+    });
+  }
+
   function messageHTML(message, group, members) {
     const mine = message.sender === 'user';
     const member = mine ? TP.settings.user : memberOf(group, members, message.roleId);
@@ -116,7 +128,7 @@
       bubble = `<div class="bubble">${quoteHTML(message.quote)}${esc(message.text || '')}${translated}</div>`;
     }
     bubble = bubble.replace('class="bubble', `class="bubble message ${mine ? 'message-sent' : 'message-received'}`);
-    return `<div class="msg-row ${mine ? 'mine' : 'theirs'} ${message.type === 'sticker' ? 'sticker-row' : ''}" data-mid="${escAttr(message.id)}">
+    return `<div class="msg-row ${mine ? 'mine' : 'theirs'} ${message.type === 'sticker' ? 'sticker-row' : ''}" data-mid="${escAttr(message.id)}" data-sender="${escAttr(message.sender || '')}" data-role-id="${escAttr(message.roleId || '')}">
       ${TP.ui.avatar(mine ? TP.settings.user : member, 36, 'msg-avatar')}
       <div class="msg-stack">
         ${!mine ? `<span class="group-msg-author">${esc(author)}</span>` : ''}
@@ -174,6 +186,7 @@
     if (!list) return;
     if (list.querySelector(`[data-mid="${message.id}"]`)) return;
     list.insertAdjacentHTML('beforeend', messageHTML(message, group, members));
+    markMessageContinuation(list);
     const scroll = root.querySelector('#groupChatScroll');
     if (scroll) {
       scroll.scrollTop = scroll.scrollHeight;
@@ -400,6 +413,29 @@
     };
     handle.card.querySelector('#saveGroupComposerColor').addEventListener('click', () => persist(chosen));
     handle.card.querySelector('#clearGroupComposerColor').addEventListener('click', () => persist(null));
+  }
+
+  async function openGroupInvite(group, members, onDone) {
+    const contacts = await TP.db.all('contacts');
+    const existing = new Set((group.memberIds || []).concat(members.map(m => m.id)));
+    const candidates = contacts.filter(c => !existing.has(c.id));
+    if (!candidates.length) { TP.ui.toast('所有角色都已经在群里了', { type: 'default' }); return; }
+    const handle = TP.ui.sheet({
+      title: '邀请角色进群',
+      subtitle: '选择还没有进群的角色。',
+      body: `<div class="form-stack"><div class="group-invite-list">${candidates.map(c => `<label class="group-invite-row"><span>${TP.ui.avatar(c, 38)}<strong>${esc(c.userRemark || c.name)}</strong><small>${esc(c.relation || '角色')}</small></span><input type="checkbox" value="${escAttr(c.id)}"></label>`).join('')}</div></div>`,
+      footer: `<button class="btn btn-ghost" data-close-modal>取消</button><button class="btn btn-primary" id="confirmGroupInvite">邀请进群</button>`
+    });
+    handle.card.querySelector('#confirmGroupInvite').addEventListener('click', async () => {
+      const ids = Array.from(handle.card.querySelectorAll('.group-invite-row input:checked')).map(input => input.value);
+      if (!ids.length) { TP.ui.toast('请至少选择一位角色', { type: 'error' }); return; }
+      const fresh = await TP.db.get('groups', group.id) || group;
+      fresh.memberIds = Array.from(new Set([...(fresh.memberIds || []), ...ids]));
+      await TP.db.put('groups', fresh);
+      handle.close();
+      TP.ui.toast(`已邀请 ${ids.length} 位角色进群`, { type: 'success' });
+      if (onDone) onDone();
+    });
   }
 
   async function openGroupEdit(group, members, onDone) {
@@ -875,16 +911,28 @@
       const bg = groupBg ? `style="--chat-bg-image:url('${escAttr(groupBg)}')"` : '';
       const bubbleStyle = group.bubbleCss ? `<style id="groupBubbleCustomCss">${forceGroupBubbleCss(group.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>` : '';
       const themeFlags = groupThemeFlags(group.bubbleCss);
-      const chatSkin = ['ios6', 'pink', 'sms'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default';
+      const chatSkin = ['ios6', 'pink', 'sms', 'liquid'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default';
       const smsSkin = chatSkin === 'sms';
-      const ios6 = chatSkin === 'ios6' || chatSkin === 'pink' || smsSkin;
-      const html = `<div class="app-view chat-view hb-chat-page group-chat-view chat-skin-${ios6 ? 'ios6' : 'default'} ${chatSkin === 'pink' ? 'chat-skin-pink' : ''} ${smsSkin ? 'chat-skin-sms' : ''} ${group.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${groupBg ? 'has-chat-bg' : ''}" ${bg} ${themeFlags}>
+      const liquidSkin = chatSkin === 'liquid';
+      const ios6 = chatSkin === 'ios6' || chatSkin === 'pink' || smsSkin || liquidSkin;
+      const html = `<div class="app-view chat-view hb-chat-page group-chat-view chat-skin-${ios6 ? 'ios6' : 'default'} ${chatSkin === 'pink' ? 'chat-skin-pink' : ''} ${smsSkin ? 'chat-skin-sms' : ''} ${liquidSkin ? 'chat-skin-liquid' : ''} ${group.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${groupBg ? 'has-chat-bg' : ''}" ${bg} ${themeFlags}>
         ${bubbleStyle}
-        <header class="chat-navbar tart-glass">
+        ${liquidSkin ? `<header class="chat-navbar liquid-nav">
+          <button class="chat-back js-nav-back liquid-back" aria-label="返回">
+            <span class="liquid-avatars">${TP.ui.avatar(group, 32)}${TP.ui.avatar(TP.settings.user, 32)}</span>
+            <span class="liquid-name">${esc(group.name)}</span>
+            <span class="liquid-online">Tart Online</span>
+          </button>
+          <div class="chat-nav-right liquid-nav-right">
+            <button class="chat-more liquid-circle" id="groupMore" aria-label="群聊信息">${TP.icon('ellipsis', 22)}</button>
+            <button class="chat-call-btn liquid-circle" id="groupVoiceCall" aria-label="群语音通话">${TP.icon('phone', 18)}</button>
+            <button class="chat-call-btn liquid-circle" id="groupVideoCall" aria-label="群视频通话">${TP.icon('video', 18)}</button>
+          </div>
+        </header>` : `<header class="chat-navbar tart-glass">
           <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回"><span class="chat-back-label">Messages</span>${TP.icon('chevron-left', 27)}</button></div>
           <button class="chat-title" id="groupTitle"><span class="chat-sms-avatar">${TP.ui.avatar(group, 68)}</span><strong>${esc(group.name)}</strong><small>群聊 · ${members.length} 位角色</small></button>
           <div class="chat-nav-right"><button class="chat-call-btn" id="groupVoiceCall" aria-label="群语音通话">${TP.icon('phone', 19)}</button><button class="chat-call-btn" id="groupVideoCall" aria-label="群视频通话">${TP.icon('video', 20)}</button><button class="chat-more" id="groupMore" aria-label="群聊信息"><span class="chat-more-label">Edit</span>${TP.icon('ellipsis', 24)}</button></div>
-        </header>
+        </header>`}
         ${group.announcement ? `<div class="group-announcement">${TP.icon('pin', 13)} <span>${esc(group.announcement)}</span></div>` : ''}
         <div class="chat-scroll" id="groupChatScroll"><div class="chat-messages" id="groupMessages">${body}</div><div class="chat-scroll-anchor"></div></div>
         <div class="chat-composer-wrap tart-glass group-composer" ${group.composerColor ? `style="--composer-color:${escAttr(group.composerColor)}"` : ''}>
@@ -895,7 +943,7 @@
             <button class="quote-close" id="groupQuoteClose" aria-label="取消引用">${TP.icon('x', 16)}</button>
           </div>
           <div class="chat-composer">
-            ${smsSkin ? `<button class="composer-tool ios6-plus" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
+            ${(smsSkin || liquidSkin) ? `<button class="composer-tool ios6-plus" id="groupPlusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
             <div class="composer-input-wrap ios6-capsule sms-capsule">
               <input id="groupInput" type="text" placeholder="短信" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other">
               <button class="composer-tool ios6-emoji" id="groupEmojiToggle" aria-label="表情">${TP.icon('smile', 21)}</button>
@@ -967,6 +1015,7 @@
       }
       const members = (group.memberIds || []).map(id => contacts.find(c => c.id === id)).filter(Boolean);
       const groupMessagesEl = root.querySelector('#groupMessages');
+      markMessageContinuation(groupMessagesEl);
       const loadEarlierBtn = root.querySelector('#groupLoadEarlier');
       if (loadEarlierBtn && groupMessagesEl) {
         loadEarlierBtn.addEventListener('click', async () => {
@@ -986,6 +1035,7 @@
           const oldHeight = scroll.scrollHeight;
           const oldTop = scroll.scrollTop;
           loadEarlierBtn.insertAdjacentHTML('afterend', html);
+          markMessageContinuation(groupMessagesEl);
           scroll.scrollTop = oldTop + (scroll.scrollHeight - oldHeight);
           if (chunk.length < 60) loadEarlierBtn.remove();
         });
@@ -1335,10 +1385,15 @@
         if (value === 'edit') await openGroupEdit(group, members, () => TP.router.refresh());
         if (value === 'composerColor') await openGroupComposerColor(group);
         if (value === 'members') {
-          await TP.ui.sheet({
+          const sheet = TP.ui.sheet({
             title: group.name,
             subtitle: `${members.length} 位角色`,
-            body: `<div class="group-member-list">${members.map(m => `<div class="group-member-row">${TP.ui.avatar(m, 38)}<span><strong>${esc(m.userRemark || m.name)}</strong><small>${esc(m.relation || '角色')}</small></span></div>`).join('') || '<p class="comment-empty">这个群还没有成员。</p>'}</div>`
+            body: `<div class="group-member-list">${members.map(m => `<div class="group-member-row">${TP.ui.avatar(m, 38)}<span><strong>${esc(m.userRemark || m.name)}</strong><small>${esc(m.relation || '角色')}</small></span></div>`).join('') || '<p class="comment-empty">这个群还没有成员。</p>'}</div>
+              <button class="btn btn-secondary btn-block" id="openGroupInvite" style="margin-top:10px">${TP.icon('plus', 16)} 邀请角色进群</button>`
+          });
+          sheet.card.querySelector('#openGroupInvite').addEventListener('click', () => {
+            sheet.close();
+            openGroupInvite(group, members, () => TP.router.refresh());
           });
         }
         if (value === 'delete') {
@@ -1354,7 +1409,7 @@
       root.querySelector('#groupVoiceCall')?.addEventListener('click', () => openGroupCallPicker(group, members, false));
       root.querySelector('#groupVideoCall')?.addEventListener('click', () => openGroupCallPicker(group, members, true));
       root.querySelector('#groupMore').addEventListener('click', openMore);
-      root.querySelector('#groupTitle').addEventListener('click', openMore);
+      root.querySelector('#groupTitle')?.addEventListener('click', openMore);
     }
   };
 

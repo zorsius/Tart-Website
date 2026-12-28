@@ -1363,7 +1363,7 @@
     body = body.replace('class="bubble', `class="bubble message ${mine ? 'message-sent' : 'message-received'}`);
     const via = message.meta?.viaContactName ? `<span class="via-note">由 ${esc(message.meta.viaContactName)} 代发</span>` : '';
     const quoteAttr = message.type === 'sticker' || message.type === 'survey' ? typeLabel(message) : typeLabel(message);
-    return `<div class="msg-row ${mine ? 'mine' : 'theirs'} ${message.type === 'sticker' ? 'sticker-row' : ''}" data-mid="${escAttr(message.id)}" data-quote-text="${escAttr((quoteAttr || '').slice(0, 120))}">
+    return `<div class="msg-row ${mine ? 'mine' : 'theirs'} ${message.type === 'sticker' ? 'sticker-row' : ''}" data-mid="${escAttr(message.id)}" data-sender="${escAttr(message.sender || '')}" data-role-id="${escAttr(message.roleId || '')}" data-quote-text="${escAttr((quoteAttr || '').slice(0, 120))}">
       ${TP.ui.avatar(avatarEntity, 36, 'msg-avatar')}
       <div class="msg-stack">
         ${mine && via ? via : ''}
@@ -1653,6 +1653,18 @@
     overlay.querySelector('#callMinimize').addEventListener('click', minimizeCall);
   }
 
+  function markMessageContinuation(container) {
+    if (!container) return;
+    let previous = null;
+    container.querySelectorAll('.msg-row').forEach(row => {
+      const sender = row.dataset.sender || '';
+      const roleId = row.dataset.roleId || '';
+      const same = previous && sender && previous.sender === sender && (sender !== 'role' || previous.roleId === roleId);
+      row.classList.toggle('msg-continuation', !!same);
+      previous = { sender, roleId };
+    });
+  }
+
   function renderMessages(contact, messages, locks) {
     let html = '';
     let lastTs = 0;
@@ -1778,12 +1790,24 @@
         ? `<style id="chatBubbleCustomCss">${bubbleCssText(contact.bubbleCss).replace(/<\/style/gi, '<\\/style')}</style>`
         : '';
       const themeFlags = bubbleThemeFlags(contact.bubbleCss);
-      const chatSkin = ['ios6', 'pink', 'sms'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default';
+      const chatSkin = ['ios6', 'pink', 'sms', 'liquid'].includes(TP.settings.chatSkin) ? TP.settings.chatSkin : 'default';
       const smsSkin = chatSkin === 'sms';
-      const ios6 = chatSkin === 'ios6' || chatSkin === 'pink' || smsSkin;
-      const html = `<div class="app-view chat-view hb-chat-page chat-skin-${ios6 ? 'ios6' : 'default'} ${chatSkin === 'pink' ? 'chat-skin-pink' : ''} ${smsSkin ? 'chat-skin-sms' : ''} ${contact.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${contactBg ? 'has-chat-bg' : ''} ${locked ? 'chat-locked' : ''}" ${customBg} ${themeFlags}>
+      const liquidSkin = chatSkin === 'liquid';
+      const ios6 = chatSkin === 'ios6' || chatSkin === 'pink' || smsSkin || liquidSkin;
+      const html = `<div class="app-view chat-view hb-chat-page chat-skin-${ios6 ? 'ios6' : 'default'} ${chatSkin === 'pink' ? 'chat-skin-pink' : ''} ${smsSkin ? 'chat-skin-sms' : ''} ${liquidSkin ? 'chat-skin-liquid' : ''} ${contact.bubbleCss ? 'has-custom-bubble' : 'no-custom-bubble'} ${contactBg ? 'has-chat-bg' : ''} ${locked ? 'chat-locked' : ''}" ${customBg} ${themeFlags}>
         ${customBubbleStyle}
-        <header class="chat-navbar tart-glass">
+        ${liquidSkin ? `<header class="chat-navbar liquid-nav">
+          <button class="chat-back js-nav-back liquid-back" aria-label="返回">
+            <span class="liquid-avatars">${TP.ui.avatar(contact, 32)}${TP.ui.avatar(TP.settings.user, 32)}</span>
+            <span class="liquid-name">${esc(displayName(contact))}</span>
+            <span class="liquid-online">Tart Online</span>
+          </button>
+          <div class="chat-nav-right liquid-nav-right">
+            <button class="chat-more liquid-circle" id="chatMore" aria-label="更多">${TP.icon('ellipsis', 22)}</button>
+            <button class="chat-call-btn liquid-circle" id="chatVoiceCall" aria-label="语音通话">${TP.icon('phone', 18)}</button>
+            <button class="chat-call-btn liquid-circle" id="chatVideoCall" aria-label="视频通话">${TP.icon('video', 18)}</button>
+          </div>
+        </header>` : `<header class="chat-navbar tart-glass">
           <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回"><span class="chat-back-label">Messages</span>${TP.icon('chevron-left', 27)}</button></div>
           <button class="chat-title" id="chatTitle">
             <span class="chat-sms-avatar">${TP.ui.avatar(contact, 68)}</span>
@@ -1795,7 +1819,7 @@
             <button class="chat-call-btn" id="chatVideoCall" aria-label="视频通话">${TP.icon('video', 20)}</button>
             <button class="chat-more" id="chatMore" aria-label="更多"><span class="chat-more-label">Edit</span>${TP.icon('ellipsis', 24)}</button>
           </div>
-        </header>
+        </header>`}
         ${lock ? lockBannerHTML(lock) : ''}
         ${userLocked ? `<button class="user-lock-play" id="userLockPlay">${TP.icon('sparkles', 16)} 出气玩法 <small>收缴 TA 的私房钱</small></button>` : ''}
         <div class="chat-scroll" id="chatScroll">
@@ -1813,7 +1837,7 @@
             <button class="quote-close" id="quoteClose" aria-label="取消引用">${TP.icon('x', 16)}</button>
           </div>
           <div class="chat-composer">
-            ${smsSkin ? `<button class="composer-tool ios6-plus" id="plusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
+            ${(smsSkin || liquidSkin) ? `<button class="composer-tool ios6-plus" id="plusToggle" aria-label="更多">${TP.icon('plus', 24)}</button>
             <div class="composer-input-wrap ios6-capsule sms-capsule">
               <input id="chatInput" type="text" placeholder="${locked ? '聊天已被锁定' : '短信'}" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other" ${locked ? 'disabled' : ''}>
               <button class="composer-tool ios6-emoji" id="emojiToggle" aria-label="表情">${TP.icon('smile', 21)}</button>
@@ -1913,6 +1937,7 @@
       bindCallButton(root.querySelector('#chatVideoCall'), true);
       const scroll = root.querySelector('#chatScroll');
       const messagesEl = root.querySelector('#chatMessages');
+      markMessageContinuation(messagesEl);
       if (TP.settings.chatSkin === 'sms') {
         const navEl = root.querySelector('.chat-navbar');
         if (navEl) {
@@ -2171,6 +2196,7 @@
         if (message.createdAt - lastMessageTs > 5 * 60 * 1000) html += timeChip(message.createdAt);
         html += messageHTML(message, contact, locks, null);
         messagesEl.insertAdjacentHTML('beforeend', html);
+        markMessageContinuation(messagesEl);
         if (message.type === 'lock' || message.meta?.userLockUnlockRequest) bindLockButtons(messagesEl);
         lastMessageTs = message.createdAt;
         if (message.sender === 'role') {
@@ -2720,7 +2746,7 @@
           TP.ui.toast('聊天记录已清空');
         }
       });
-      root.querySelector('#chatTitle').addEventListener('click', () => {
+      root.querySelector('#chatTitle')?.addEventListener('click', () => {
         if (TP.settings.chatSkin === 'sms') {
           // In the SMS skin the name pill opens the same function menu as the
           // hidden Edit button.
