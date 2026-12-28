@@ -254,35 +254,11 @@
 .cards-stats { display: flex; gap: 11px; margin-top: 12px; }
 .cards-stats span { font-size: 8px; color: rgba(255, 255, 255, 0.38); }
 .cards-stats b { display: block; font-size: 14px; font-weight: 550; color: rgba(255, 255, 255, 0.88); font-variant-numeric: tabular-nums; }
-.cards-study-btn {
-  position: relative;
-  z-index: 1;
-  width: 76px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 10px;
-  border-radius: 13px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #fff;
-  text-align: left;
-  backdrop-filter: blur(10px);
-}
-.cards-study-btn > span { margin-bottom: 3px; opacity: 0.7; }
-.cards-study-btn strong { font-size: 10px; font-weight: 550; }
-.cards-study-btn small { font-size: 7.5px; opacity: 0.45; }
 .cards-toolbar { display: flex; flex-direction: column; gap: 8px; align-items: stretch; margin-top: 13px; }
 .cards-toolbar .contacts-search { flex: 1 1 100%; width: 100%; margin: 0; }
 .cards-toolbar-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; width: 100%; }
 .cards-import-btn { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 37px; padding: 0 7px; border-radius: 10px; background: var(--bg-elev); border: 1px solid var(--line); color: var(--text-2); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cards-import-btn svg { flex: none; }
-.card-tag-filter { display: flex; gap: 5px; overflow-x: auto; padding: 11px 0 9px; scrollbar-width: none; }
-.card-tag-filter::-webkit-scrollbar { display: none; }
-.card-tag-filter button { flex-shrink: 0; padding: 4px 9px; border-radius: 99px; background: var(--bg-elev); border: 1px solid var(--line); color: var(--text-3); font-size: 9px; }
-.card-tag-filter button.active { background: var(--text); color: var(--bg); border-color: var(--text); }
 .flashcard-list { display: flex; flex-direction: column; gap: 7px; }
 .flashcard-row {
   position: relative;
@@ -305,8 +281,6 @@
 .flashcard-front { font-family: var(--font-serif); font-size: 15px; font-weight: 600; line-height: 1.35; letter-spacing: 0.15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .flashcard-back { font-size: 9.5px; line-height: 1.5; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .flashcard-meta { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
-.known-state { font-size: 7.5px; color: var(--text-3); padding: 1px 5px; border-radius: 4px; background: var(--bg-soft); }
-.known-state.known { color: #4ca76a; background: rgba(76, 167, 106, 0.1); }
 .flashcard-more { width: 30px; height: 30px; display: grid; place-items: center; color: var(--text-3); flex-shrink: 0; }
 .cards-bottom-bar {
   position: absolute;
@@ -330,60 +304,7 @@
 .card-detail { display: flex; flex-direction: column; gap: 10px; padding: 8px 0; }
 .card-detail-front { font-family: var(--font-serif); font-size: 26px; font-weight: 600; color: var(--text); }
 .card-detail p { font-size: 12px; line-height: 1.75; color: var(--text-2); white-space: pre-wrap; }
-.card-detail .known-state { align-self: flex-start; }
 
-/* study mode */
-.study-modal {
-  width: calc(100% - 24px) !important;
-  max-height: 92% !important;
-  background: linear-gradient(165deg, #1d1a2b, #15121f) !important;
-  color: #f2ecfb !important;
-  border-radius: 22px !important;
-}
-.study-screen { display: flex; flex-direction: column; position: relative; min-height: 560px; max-height: 88vh; }
-.study-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 15px 9px; color: rgba(242, 236, 251, 0.54); font-size: 10px; letter-spacing: 0.5px; }
-.study-close { width: 30px; height: 30px; display: grid; place-items: center; color: rgba(242, 236, 251, 0.6); border-radius: 50%; }
-.study-progress-label { font-variant-numeric: tabular-nums; font-size: 9px; color: rgba(242, 236, 251, 0.35); }
-.study-progress { height: 2px; margin: 0 15px 4px; background: rgba(255, 255, 255, 0.09); border-radius: 9px; overflow: hidden; }
-.study-progress span { display: block; height: 100%; background: linear-gradient(90deg, #d8bc99, #ab8bd7); transition: width 0.3s var(--ease-spring); }
-.study-card-area { flex: 1; display: flex; align-items: center; justify-content: center; padding: 17px 25px; min-height: 300px; }
-.study-card { width: 100%; max-width: 270px; aspect-ratio: 3/4; perspective: 1100px; }
-.study-card-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 0.72s cubic-bezier(0.2, 0.75, 0.25, 1); }
-.study-card.revealed .study-card-inner { transform: rotateY(180deg); }
-.study-face {
-  position: absolute;
-  inset: 0;
-  border-radius: 17px;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 23px;
-  text-align: center;
-}
-.study-front { background: linear-gradient(155deg, #f2e8d7, #e5d5bd); color: #41372b; border: 1px solid rgba(255, 255, 255, 0.25); box-shadow: 0 20px 42px rgba(0, 0, 0, 0.3); }
-.study-front::before, .study-back::before { content: ""; position: absolute; inset: 9px; border: 1px solid rgba(100, 78, 48, 0.16); border-radius: 11px; }
-.study-face .eyebrow { font-size: 7px; letter-spacing: 2px; color: rgba(86, 65, 40, 0.42); position: absolute; top: 22px; }
-.study-face .eyebrow::after { content: "✦"; display: block; margin-top: 6px; font-size: 8px; color: rgba(88, 64, 37, 0.3); }
-.study-front strong { font-family: var(--font-serif); font-size: 29px; font-weight: 600; line-height: 1.45; letter-spacing: 0.3px; position: relative; z-index: 1; }
-.study-front small { position: absolute; bottom: 24px; font-size: 8px; color: rgba(92, 70, 44, 0.38); }
-.study-back { transform: rotateY(180deg); background: linear-gradient(155deg, #282136, #1c1728); border: 1px solid rgba(210, 182, 255, 0.16); box-shadow: 0 20px 42px rgba(0, 0, 0, 0.4); color: #f3eafd; }
-.study-back::before { border-color: rgba(216, 188, 255, 0.12); }
-.study-back .eyebrow { color: rgba(225, 204, 252, 0.35); }
-.study-back p { font-size: 12px; line-height: 1.9; color: rgba(243, 235, 253, 0.82); overflow-y: auto; max-height: 220px; position: relative; z-index: 1; }
-.study-back .mini-tag { margin-top: 12px; background: rgba(255, 255, 255, 0.08); color: rgba(240, 228, 255, 0.48); }
-.study-actions { display: flex; gap: 8px; padding: 6px 25px 24px; }
-.study-actions .btn { flex: 1; }
-.study-actions .btn-ghost { color: rgba(242, 236, 251, 0.55); background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.08); }
-.study-actions .btn-primary { background: linear-gradient(135deg, #d5bda3, #9d80c4); color: #201a2a; box-shadow: 0 10px 20px rgba(116, 89, 154, 0.2); }
-.study-finished { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 30px; }
-.study-finish-glyph { font-family: var(--font-serif); font-size: 42px; color: #d7bc98; text-shadow: 0 0 28px rgba(226, 196, 158, 0.35); }
-.study-finished h2 { font-family: var(--font-serif); font-size: 24px; font-weight: 500; margin-top: 5px; }
-.study-finished p { font-size: 11px; color: rgba(242, 236, 251, 0.46); }
-.study-finished p strong { color: #d7bc98; }
-.study-finished .btn { margin-top: 16px; width: 200px; background: linear-gradient(135deg, #d5bda3, #9d80c4); color: #201a2a; }
 
 /* duplicate checker */
 .dedupe-panel { display: flex; flex-direction: column; gap: 10px; }
@@ -435,3 +356,7 @@
 [data-theme="dark"] .card-lib-tab.active svg { color: #141419 !important; }
 .card-group-fold { flex-shrink: 0; padding: 4px 9px; border-radius: 99px; background: var(--bg-elev); border: 1px dashed var(--line-strong); color: var(--text-2); font-size: 9px; }
 .card-group-fold:active { background: var(--bg-soft); }
+
+.card-export-tabs { display: flex; gap: 5px; }
+.card-export-tabs button { flex: 1; padding: 7px 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg-soft); color: var(--text-2); font-size: 10px; }
+.card-export-tabs button.active { background: var(--accent-soft, rgba(100,120,200,.14)); color: var(--text); border-color: var(--line-strong); font-weight: 650; }
