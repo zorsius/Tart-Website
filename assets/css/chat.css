@@ -2550,3 +2550,9 @@ html.keyboard-open .group-chat-view {
 .chat-skin-liquid:has(> .user-lock-play) .chat-scroll {
   padding-top: 0 !important;
 }
+
+/* iOS: skip rendering far-off message rows until they approach the viewport. */
+html.ios-safe .chat-messages .msg-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
