@@ -2361,3 +2361,11 @@ html.keyboard-open .group-chat-view {
 .chat-skin-liquid .msg-row.msg-continuation .group-msg-author {
   display: none !important;
 }
+
+/* The iOS6 back button has a fixed 27px height; let the Tart Online back
+   button grow to its capsule + Tart Online content instead. */
+.chat-skin-liquid .liquid-back {
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+}
