@@ -2369,3 +2369,81 @@ html.keyboard-open .group-chat-view {
   min-height: 0 !important;
   padding: 0 !important;
 }
+
+/* Tart Online: flat top bar, light outline, grey quote text, square avatars */
+.chat-skin-liquid.chat-view {
+  background: linear-gradient(160deg, #f7f9fc 0%, #eef4fa 55%, #e9eef5 100%) !important;
+}
+.chat-skin-liquid .chat-navbar.liquid-nav {
+  background: #fff !important;
+  border: 1px solid #d9dde3 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-top: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  filter: none !important;
+  text-shadow: none !important;
+}
+.chat-skin-liquid .chat-navbar.liquid-nav::after {
+  background: linear-gradient(180deg, rgba(120, 130, 145, .16), rgba(120, 130, 145, 0)) !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+.chat-skin-liquid .liquid-capsule,
+.chat-skin-liquid .liquid-avatars .avatar,
+.chat-skin-liquid .liquid-name,
+.chat-skin-liquid .liquid-online,
+.chat-skin-liquid .liquid-amp {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+}
+.chat-skin-liquid .liquid-capsule {
+  background: #fff !important;
+  border: 1px solid #d9dde3 !important;
+}
+.chat-skin-liquid .liquid-circle {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+  background: #fff !important;
+  border: 1px solid #d9dde3 !important;
+}
+.chat-skin-liquid .liquid-quote {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  color: #8c929a;
+  font-size: 8px;
+  font-weight: 300;
+  line-height: 1.45;
+  text-align: center;
+  letter-spacing: .2px;
+  white-space: nowrap;
+  text-shadow: none !important;
+}
+.chat-skin-liquid .liquid-nav-right {
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  align-content: flex-start !important;
+  justify-content: flex-end !important;
+}
+.chat-skin-liquid .msg-avatar.avatar,
+.chat-skin-liquid .msg-row.mine .msg-avatar.avatar {
+  width: 42px !important;
+  height: 42px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+  box-shadow: 0 0 0 1px rgba(120, 130, 145, .28) !important;
+  transform: none !important;
+  overflow: hidden !important;
+}
+.chat-skin-liquid .msg-avatar.avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 4px !important;
+  object-fit: cover !important;
+}
