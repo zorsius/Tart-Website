@@ -28,7 +28,7 @@
     // iPhone WebKit is much more likely to be killed while decoding a long
     // image-heavy history. Keep the same history available through
     // "查看更早之前的消息", but start with a smaller DOM on iOS.
-    return document.documentElement.classList.contains('ios-safe') ? 45 : 120;
+    return document.documentElement.classList.contains('ios-safe') ? 35 : 120;
   }
 
   function isActiveChat(contactId) {
@@ -2253,7 +2253,7 @@
         if (syncingVisibleMessages) return;
         syncingVisibleMessages = true;
         try {
-          const all = await TP.db.recentMessages(contact.id, document.documentElement.classList.contains('ios-safe') ? 40 : 80);
+          const all = await TP.db.recentMessageSummaries(contact.id, document.documentElement.classList.contains('ios-safe') ? 20 : 80);
           const rendered = Array.from(messagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
           const renderedSet = new Set(rendered);
           const latestDb = all.length ? all[all.length - 1].id : '';
@@ -2270,7 +2270,10 @@
           if (!newerMissing.length) { TP.router.refresh(); return; }
           const locks = await getLocks().catch(() => []);
           setTyping(false);
-          newerMissing.forEach(message => appendChatMessage(message, locks));
+          for (const summary of newerMissing) {
+            const message = await TP.db.get('messages', summary.id);
+            if (message) appendChatMessage(message, locks);
+          }
           if (newerMissing.length && document.documentElement.classList.contains('android-safe')) {
             setTimeout(() => scrollToBottom('auto'), 80);
           }

@@ -8,7 +8,7 @@
   ];
   let pendingGroupData = null;
   function groupInitialLimit() {
-    return document.documentElement.classList.contains('ios-safe') ? 40 : 60;
+    return document.documentElement.classList.contains('ios-safe') ? 30 : 60;
   }
 
   function memberOf(group, members, id) {
@@ -245,7 +245,7 @@
       : (Math.random() < 0.55 ? 1 : randomInt(2, maxResponders));
     const responders = shuffled.slice(0, replyCount);
     const cards = await TP.db.all('cards');
-    const history = (await TP.db.recentMessages(group.id, 200))
+    const history = (await TP.db.recentMessages(group.id, 80))
       .filter(m => ['user', 'role'].includes(m.sender) && m.type === 'text' && m.text);
     let sent = 0;
     let missing = false;
@@ -1059,7 +1059,7 @@
         if (syncingGroupMessages || !groupMessagesEl) return;
         syncingGroupMessages = true;
         try {
-          const all = await TP.db.recentMessages(group.id, document.documentElement.classList.contains('ios-safe') ? 40 : 80);
+          const all = await TP.db.recentMessageSummaries(group.id, document.documentElement.classList.contains('ios-safe') ? 20 : 80);
           const rendered = Array.from(groupMessagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
           const latestRendered = rendered.length ? rendered[rendered.length - 1] : '';
           const latestIndex = latestRendered ? all.findIndex(m => m.id === latestRendered) : -1;
@@ -1069,7 +1069,10 @@
           }
           const renderedSet = new Set(rendered);
           const newer = all.slice(latestIndex + 1).filter(m => !renderedSet.has(m.id));
-          newer.forEach(message => appendMessage(root, message, group, members));
+          for (const summary of newer) {
+            const message = await TP.db.get('messages', summary.id);
+            if (message) appendMessage(root, message, group, members);
+          }
         } catch (_) {
           // Retry on the next visibility change or poll.
         } finally {
