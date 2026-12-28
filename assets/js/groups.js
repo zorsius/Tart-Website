@@ -930,6 +930,7 @@
             <button class="chat-more liquid-circle" id="groupMore" aria-label="群聊信息">${TP.icon('ellipsis', 22)}</button>
             <button class="chat-call-btn liquid-circle" id="groupVoiceCall" aria-label="群语音通话">${TP.icon('phone', 18)}</button>
             <button class="chat-call-btn liquid-circle" id="groupVideoCall" aria-label="群视频通话">${TP.icon('video', 18)}</button>
+            <span class="liquid-quote">你是我的第二颗心脏<br>和<br>第七根肋骨。</span>
           </div>
         </header>` : `<header class="chat-navbar tart-glass">
           <div class="chat-nav-left"><button class="chat-back js-nav-back" aria-label="返回"><span class="chat-back-label">Messages</span>${TP.icon('chevron-left', 27)}</button></div>
