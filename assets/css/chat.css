@@ -2311,3 +2311,53 @@ html.keyboard-open .group-chat-view {
 @keyframes liquidSlideX { from { transform: translateX(0); } to { transform: translateX(-16px); } }
 
 .chat-skin-liquid .chat-navbar.liquid-nav { min-height: 158px !important; }
+
+/* Tart Online final cleanup */
+.chat-skin-liquid .chat-navbar.liquid-nav {
+  min-height: 0 !important;
+  padding-bottom: 9px !important;
+}
+.chat-skin-liquid .liquid-back {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.chat-skin-liquid .liquid-back::before,
+.chat-skin-liquid .liquid-back::after,
+.chat-skin-liquid .liquid-capsule::before,
+.chat-skin-liquid .liquid-capsule::after,
+.chat-skin-liquid .liquid-name::before,
+.chat-skin-liquid .liquid-name::after {
+  display: none !important;
+  content: none !important;
+}
+.chat-skin-liquid .liquid-capsule {
+  border-radius: 999px !important;
+  overflow: hidden !important;
+  background-clip: padding-box !important;
+  box-shadow: 0 5px 18px rgba(55, 80, 115, .16), inset 0 1px 0 #fff !important;
+}
+.chat-skin-liquid .liquid-avatars,
+.chat-skin-liquid .liquid-name {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.chat-skin-liquid .liquid-circle {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+}
+.chat-skin-liquid .liquid-circle svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+.chat-skin-liquid .liquid-nav-right { gap: 5px !important; }
+.chat-skin-liquid .liquid-online { padding-left: 7px; }
+.chat-skin-liquid .msg-avatar.avatar,
+.chat-skin-liquid .msg-row.mine .msg-avatar.avatar {
+  transform: none !important;
+}
+.chat-skin-liquid .msg-row.msg-continuation .group-msg-author {
+  display: none !important;
+}
