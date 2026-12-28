@@ -2447,3 +2447,23 @@ html.keyboard-open .group-chat-view {
   border-radius: 4px !important;
   object-fit: cover !important;
 }
+
+/* Tart Online quote: align under the ellipsis button and enlarge slightly */
+.chat-skin-liquid .liquid-nav-right {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  flex-wrap: wrap !important;
+}
+.chat-skin-liquid .liquid-quote {
+  margin-top: 6px !important;
+  padding-left: 1px !important;
+  font-size: 10px !important;
+  line-height: 1.5 !important;
+  text-align: left !important;
+  text-align-last: left !important;
+  white-space: nowrap !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
