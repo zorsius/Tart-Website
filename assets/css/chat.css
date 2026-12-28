@@ -1860,3 +1860,218 @@ html.keyboard-open .group-chat-view {
 .survey-popup-card .survey-answer-title { color: #4d5b6a !important; }
 .survey-popup-card .survey-answer-row p { color: #111 !important; }
 .survey-popup-card .survey-answering-dots i { background: #6b9bd1; }
+
+/* ===== Liquid glass chat skin ===== */
+.chat-skin-liquid.chat-view {
+  background: linear-gradient(160deg, #f4f7ff 0%, #eaf6f4 52%, #f8efff 100%) !important;
+  color: #111 !important;
+}
+.chat-skin-liquid .chat-navbar.liquid-nav {
+  position: relative !important;
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 6px;
+  min-height: 112px;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px !important;
+  background: #fff !important;
+  border: 0 !important;
+  box-shadow: 0 5px 20px rgba(40, 60, 90, .08) !important;
+  z-index: 5 !important;
+  pointer-events: auto !important;
+}
+.chat-skin-liquid .liquid-back {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-areas: "avatars name" "online online";
+  align-items: center;
+  justify-items: start;
+  gap: 4px 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #111;
+  text-align: left;
+  min-width: 0;
+}
+.chat-skin-liquid .liquid-avatars { grid-area: avatars; display: flex; align-items: center; }
+.chat-skin-liquid .liquid-avatars .avatar {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 50% !important;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgba(30, 50, 80, .16);
+  overflow: hidden;
+}
+.chat-skin-liquid .liquid-avatars .avatar + .avatar { margin-left: -11px; }
+.chat-skin-liquid .liquid-name {
+  grid-area: name;
+  max-width: 154px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(145deg, rgba(255,255,255,.95), rgba(240,247,255,.72));
+  border: 1px solid rgba(255,255,255,.95);
+  box-shadow: 0 3px 12px rgba(50, 80, 120, .12), inset 0 1px 0 #fff;
+  color: #111;
+  font-size: 12px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-skin-liquid .liquid-online {
+  grid-area: online;
+  padding-left: 3px;
+  color: #111;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -.1px;
+}
+.chat-skin-liquid .liquid-nav-right { display: flex; gap: 6px; align-items: center; padding-top: 2px; flex-shrink: 0; }
+.chat-skin-liquid .liquid-circle {
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: grid !important;
+  place-items: center;
+  color: #111 !important;
+  background: linear-gradient(145deg, #fff, #eef5fc) !important;
+  border: 1px solid rgba(255,255,255,.98) !important;
+  box-shadow: 0 3px 10px rgba(40, 70, 110, .14), inset 0 1px 0 #fff !important;
+}
+.chat-skin-liquid .liquid-circle svg,
+.chat-skin-liquid .chat-navbar button svg { color: #111 !important; stroke: currentColor; }
+.chat-skin-liquid .chat-more-label { display: none !important; }
+.chat-skin-liquid .chat-scroll { padding-top: 10px !important; }
+.chat-skin-liquid .msg-row { gap: 10px; margin-bottom: 15px; }
+.chat-skin-liquid .msg-avatar.avatar {
+  width: 43px !important;
+  height: 43px !important;
+  border-radius: 4px !important;
+  background: #fff;
+  border: 1px solid #e5e8ee !important;
+  padding: 3px 3px 9px;
+  box-shadow: 0 3px 10px rgba(25, 40, 70, .16);
+  transform: rotate(-2deg);
+  overflow: hidden;
+}
+.chat-skin-liquid .msg-row.mine .msg-avatar.avatar { transform: rotate(2deg); }
+.chat-skin-liquid .msg-continuation .msg-avatar { visibility: hidden !important; }
+.chat-skin-liquid .msg-stack { max-width: 72%; }
+.chat-skin-liquid.no-custom-bubble .bubble.message {
+  position: relative;
+  border: 0 !important;
+  border-radius: 22px !important;
+  padding: 10px 14px !important;
+  box-shadow: 0 3px 12px rgba(25, 40, 70, .12), inset 0 1px 0 rgba(255,255,255,.65) !important;
+  min-height: 38px;
+  z-index: 0;
+}
+.chat-skin-liquid.no-custom-bubble .msg-row.theirs .bubble.message {
+  background: #fff !important;
+  color: #111 !important;
+}
+.chat-skin-liquid.no-custom-bubble .msg-row.mine .bubble.message {
+  background: #111 !important;
+  color: #fff !important;
+}
+.chat-skin-liquid.no-custom-bubble .bubble.message * { color: inherit !important; }
+.chat-skin-liquid.no-custom-bubble .bubble.message::before { display: none !important; }
+.chat-skin-liquid.no-custom-bubble .msg-row.theirs .bubble.message::after {
+  content: '';
+  display: block !important;
+  position: absolute;
+  left: 7px;
+  bottom: -10px;
+  width: 18px;
+  height: 17px;
+  background: #fff !important;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  border: 0 !important;
+  border-radius: 0 !important;
+  transform: none !important;
+  z-index: 0;
+}
+.chat-skin-liquid.no-custom-bubble .msg-row.mine .bubble.message::after {
+  content: '';
+  display: block !important;
+  position: absolute;
+  right: 7px;
+  bottom: -10px;
+  width: 18px;
+  height: 17px;
+  background: #111 !important;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  border: 0 !important;
+  border-radius: 0 !important;
+  transform: none !important;
+  z-index: 0;
+}
+.chat-skin-liquid.no-custom-bubble .msg-continuation .bubble.message::after { display: none !important; }
+.chat-skin-liquid.no-custom-bubble .bubble.bubble-sticker::after,
+.chat-skin-liquid.no-custom-bubble .bubble.bubble-media::after { display: none !important; }
+.chat-skin-liquid .bubble-sticker, .chat-skin-liquid .bubble-media { border-radius: 16px !important; }
+.chat-skin-liquid .chat-composer-wrap {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important;
+}
+.chat-skin-liquid .chat-composer { align-items: center !important; gap: 8px !important; }
+.chat-skin-liquid .chat-composer .ios6-plus,
+.chat-skin-liquid .chat-composer .ios6-emoji {
+  width: 42px !important;
+  height: 42px !important;
+  min-width: 42px;
+  border-radius: 50% !important;
+  background: linear-gradient(145deg, #fff, #edf5fd) !important;
+  border: 1px solid rgba(255,255,255,.98) !important;
+  box-shadow: 0 3px 12px rgba(40,70,110,.16), inset 0 1px 0 #fff !important;
+  color: #111 !important;
+}
+.chat-skin-liquid .chat-composer .ios6-capsule.sms-capsule {
+  background: linear-gradient(145deg, rgba(255,255,255,.94), rgba(236,246,255,.72)) !important;
+  border: 1px solid rgba(255,255,255,.98) !important;
+  box-shadow: 0 3px 14px rgba(40,70,110,.14), inset 0 1px 0 #fff !important;
+}
+.chat-skin-liquid .chat-composer input { color: #111 !important; }
+.chat-skin-liquid .send-btn { display: none !important; }
+.chat-skin-liquid .ios6-plus svg { display: none !important; }
+.chat-skin-liquid .ios6-plus::before {
+  content: '';
+  width: 27px;
+  height: 22px;
+  background: repeating-linear-gradient(90deg, #111 0 2px, transparent 2px 4px);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17.5 19a4.5 4.5 0 0 0 .5-9 6 6 0 0 0-11.6 1.5A4 4 0 0 0 6 19h11.5Z' fill='black'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17.5 19a4.5 4.5 0 0 0 .5-9 6 6 0 0 0-11.6 1.5A4 4 0 0 0 6 19h11.5Z' fill='black'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.chat-skin-liquid .ios6-emoji svg { color: #111 !important; }
+.chat-skin-liquid .plus-panel .plus-grid {
+  display: flex !important;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 12px 14px 16px;
+  animation: liquidFloat 6s ease-in-out infinite alternate;
+  scrollbar-width: none;
+}
+.chat-skin-liquid .plus-panel .plus-grid::-webkit-scrollbar { display: none; }
+.chat-skin-liquid .plus-panel .plus-grid button {
+  flex: 0 0 auto;
+  min-width: 64px;
+  border-radius: 18px;
+  background: rgba(255,255,255,.88) !important;
+  border: 1px solid rgba(255,255,255,.95) !important;
+  box-shadow: 0 4px 14px rgba(40,70,110,.14) !important;
+  color: #111 !important;
+}
+@keyframes liquidFloat { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+.chat-skin-liquid .chat-skin-preview.liquid-skin,
+.chat-skin-preview.liquid-skin { background: linear-gradient(145deg, #fff, #e6f3ff) !important; }
+
+.chat-skin-liquid .chat-more svg { display: block !important; color: #111 !important; stroke: currentColor !important; }
+.chat-skin-liquid .chat-more { color: #111 !important; }
+.chat-skin-liquid .group-msg-author { color: #4c5564 !important; }
