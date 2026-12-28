@@ -81,11 +81,12 @@
   function markMessageContinuation(container) {
     if (!container) return;
     let previous = null;
-    container.querySelectorAll('.msg-row').forEach(row => {
-      const sender = row.dataset.sender || '';
-      const roleId = row.dataset.roleId || '';
+    container.querySelectorAll(':scope > .msg-row, :scope > .group-system-event, :scope > .system-line, :scope > .system-notice').forEach(node => {
+      if (!node.classList.contains('msg-row')) { previous = null; return; }
+      const sender = node.dataset.sender || '';
+      const roleId = node.dataset.roleId || '';
       const same = previous && sender && previous.sender === sender && (sender !== 'role' || previous.roleId === roleId);
-      row.classList.toggle('msg-continuation', !!same);
+      node.classList.toggle('msg-continuation', !!same);
       previous = { sender, roleId };
     });
   }
@@ -945,7 +946,7 @@
             <button class="quote-close" id="groupQuoteClose" aria-label="取消引用">${TP.icon('x', 16)}</button>
           </div>
           <div class="chat-composer">
-            ${liquidSkin ? `<button class="composer-tool ios6-plus liquid-plus" id="groupPlusToggle" aria-label="更多"><svg viewBox="0 0 24 24" width="27" height="24" aria-hidden="true"><defs><pattern id="liquidCloudStripes" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2" height="4" fill="#111"/><rect x="2" width="2" height="4" fill="transparent"/></pattern></defs><path d="M17.5 19a4.5 4.5 0 0 0 .5-9 6 6 0 0 0-11.6 1.5A4 4 0 0 0 6 19h11.5Z" fill="url(#liquidCloudStripes)"/></svg></button>
+            ${liquidSkin ? `<button class="composer-tool ios6-plus liquid-plus" id="groupPlusToggle" aria-label="更多"><svg viewBox="0 0 24 24" width="27" height="24" aria-hidden="true"><defs><pattern id="liquidCloudStripes" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2" height="4" fill="#111"/><rect x="2" width="2" height="4" fill="transparent"/></pattern></defs><path d="M17.5 19a4.5 4.5 0 0 0 .5-9 6 6 0 0 0-11.6 1.5A4 4 0 0 0 6 19h11.5Z" fill="url(#liquidCloudStripes)"/><path d="M17.5 19a4.5 4.5 0 0 0 .5-9 6 6 0 0 0-11.6 1.5A4 4 0 0 0 6 19h11.5Z" fill="none" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
             <div class="composer-input-wrap ios6-capsule sms-capsule liquid-input-capsule">
               <input id="groupInput" type="text" placeholder="Tart Online" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" inputmode="text" enterkeyhint="send" aria-autocomplete="none" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-protonpass-ignore="true" data-dashlane-ignore="true" data-form-type="other">
             </div>
