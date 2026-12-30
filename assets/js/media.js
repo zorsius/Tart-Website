@@ -45,7 +45,7 @@
     </section>`).join('');
   }
 
-  const PHOTO_PAGE_SIZE = 30;
+  const PHOTO_PAGE_SIZE = document.documentElement.classList.contains('low-power') ? 18 : 30;
 
   TP.screens.photos = {
     async render() {

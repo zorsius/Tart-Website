@@ -28,6 +28,7 @@
     // iPhone WebKit is much more likely to be killed while decoding a long
     // image-heavy history. Keep the same history available through
     // "查看更早之前的消息", but start with a smaller DOM on iOS.
+    if (document.documentElement.classList.contains('low-power')) return 22;
     return document.documentElement.classList.contains('ios-safe') ? 35 : 120;
   }
 
@@ -258,7 +259,7 @@
   }
 
   async function getLastUserMessage(contactId) {
-    const all = await TP.db.recentMessages(contactId, 300);
+    const all = await TP.db.recentMessages(contactId, document.documentElement.classList.contains('low-power') ? 100 : 300);
     for (let i = all.length - 1; i >= 0; i--) {
       if (all[i].sender === 'user') return all[i];
     }
@@ -2253,7 +2254,7 @@
         if (syncingVisibleMessages) return;
         syncingVisibleMessages = true;
         try {
-          const all = await TP.db.recentMessageSummaries(contact.id, document.documentElement.classList.contains('ios-safe') ? 20 : 80);
+          const all = await TP.db.recentMessageSummaries(contact.id, document.documentElement.classList.contains('low-power') ? 12 : (document.documentElement.classList.contains('ios-safe') ? 20 : 80));
           const rendered = Array.from(messagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
           const renderedSet = new Set(rendered);
           const latestDb = all.length ? all[all.length - 1].id : '';
@@ -2479,7 +2480,7 @@
       window.addEventListener('pageshow', onDocumentVisible);
       // Last-resort reconciliation: some WebViews drop custom events entirely
       // while a tab is frozen; a lightweight visible-only poll catches them.
-      const visibleSyncTimer = setInterval(syncVisibleMessages, 10000);
+      const visibleSyncTimer = setInterval(syncVisibleMessages, document.documentElement.classList.contains('low-power') ? 20000 : 10000);
       setTimeout(() => { maybeShowAvatarPrompt(); maybeShowUserAvatarPrompt(); maybeShowUserLockPrompt(); }, 500);
       ctx.onDestroy(() => {
         clearInterval(visibleSyncTimer);

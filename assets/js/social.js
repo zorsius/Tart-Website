@@ -100,7 +100,7 @@
     setTimeout(restore, 120);
   }
 
-  let momentsRenderLimit = 24;
+  let momentsRenderLimit = document.documentElement.classList.contains('low-power') ? 12 : 24;
   const momentsTab = {
     async render(params = {}) {
       const pageLimit = momentsRenderLimit;

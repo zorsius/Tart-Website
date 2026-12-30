@@ -401,7 +401,7 @@
       let groups = [];
       let contacts = [];
       const initialScope = ['public', 'user', 'character'].includes(params.scope) ? params.scope : 'public';
-      const state = { scope: initialScope, ownerId: initialScope === 'character' ? (params.ownerId || '') : '', kind: params.kind || 'text', groupId: 'all', query: '', bulk: false, showAllGroups: false, limit: document.documentElement.classList.contains('ios-safe') ? 60 : 120 };
+      const state = { scope: initialScope, ownerId: initialScope === 'character' ? (params.ownerId || '') : '', kind: params.kind || 'text', groupId: 'all', query: '', bulk: false, showAllGroups: false, limit: document.documentElement.classList.contains('low-power') ? 36 : (document.documentElement.classList.contains('ios-safe') ? 60 : 120) };
       const tabsEl = root.querySelector('#cardLibraryTabs');
       const kindsEl = root.querySelector('#cardKindTabs');
       const groupsEl = root.querySelector('#cardGroupBar');
@@ -464,7 +464,7 @@
             state.scope = btn.dataset.libScope;
             state.ownerId = btn.dataset.owner || '';
             state.groupId = 'all';
-            state.limit = document.documentElement.classList.contains('ios-safe') ? 60 : 120;
+            state.limit = document.documentElement.classList.contains('low-power') ? 36 : (document.documentElement.classList.contains('ios-safe') ? 60 : 120);
             renderAll();
           });
         });
@@ -489,7 +489,7 @@
             state.kind = btn.dataset.kind;
             state.groupId = 'all';
             state.bulk = false;
-            state.limit = document.documentElement.classList.contains('ios-safe') ? 60 : 120;
+            state.limit = document.documentElement.classList.contains('low-power') ? 36 : (document.documentElement.classList.contains('ios-safe') ? 60 : 120);
             renderAll();
           });
         });
@@ -513,7 +513,7 @@
         groupsEl.querySelectorAll('[data-group-filter]').forEach(btn => {
           btn.addEventListener('click', () => {
             state.groupId = btn.dataset.groupFilter;
-            state.limit = document.documentElement.classList.contains('ios-safe') ? 60 : 120;
+            state.limit = document.documentElement.classList.contains('low-power') ? 36 : (document.documentElement.classList.contains('ios-safe') ? 60 : 120);
             renderAll();
           });
         });
@@ -639,7 +639,7 @@
 
       function bindContent() {
         listEl.querySelector('#showMoreCards')?.addEventListener('click', () => {
-          state.limit += document.documentElement.classList.contains('ios-safe') ? 60 : 120;
+          state.limit += document.documentElement.classList.contains('low-power') ? 36 : (document.documentElement.classList.contains('ios-safe') ? 60 : 120);
           renderContent();
         });
         listEl.querySelector('#emptyAddCardEntry')?.addEventListener('click', () => {
@@ -856,7 +856,7 @@
 
       search.addEventListener('input', () => {
         state.query = search.value.trim();
-        state.limit = document.documentElement.classList.contains('ios-safe') ? 60 : 120;
+        state.limit = document.documentElement.classList.contains('low-power') ? 36 : (document.documentElement.classList.contains('ios-safe') ? 60 : 120);
         renderContent();
       });
       exportCardsBtn.addEventListener('click', () => {

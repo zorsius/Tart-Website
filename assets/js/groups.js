@@ -8,6 +8,7 @@
   ];
   let pendingGroupData = null;
   function groupInitialLimit() {
+    if (document.documentElement.classList.contains('low-power')) return 18;
     return document.documentElement.classList.contains('ios-safe') ? 30 : 60;
   }
 
@@ -170,7 +171,8 @@
     if (!list) return;
     const rows = Array.from(list.querySelectorAll('[data-mid]'));
     if (rows.length <= 140) return;
-    const removeCount = rows.length - 80;
+    const keepRows = document.documentElement.classList.contains('low-power') ? 50 : 80;
+    const removeCount = rows.length - keepRows;
     const oldHeight = scroll ? scroll.scrollHeight : 0;
     for (let i = 0; i < removeCount; i++) {
       const row = rows[i];
@@ -245,7 +247,7 @@
       : (Math.random() < 0.55 ? 1 : randomInt(2, maxResponders));
     const responders = shuffled.slice(0, replyCount);
     const cards = await TP.db.all('cards');
-    const history = (await TP.db.recentMessages(group.id, 80))
+    const history = (await TP.db.recentMessages(group.id, document.documentElement.classList.contains('low-power') ? 40 : 80))
       .filter(m => ['user', 'role'].includes(m.sender) && m.type === 'text' && m.text);
     let sent = 0;
     let missing = false;
@@ -1059,7 +1061,7 @@
         if (syncingGroupMessages || !groupMessagesEl) return;
         syncingGroupMessages = true;
         try {
-          const all = await TP.db.recentMessageSummaries(group.id, document.documentElement.classList.contains('ios-safe') ? 20 : 80);
+          const all = await TP.db.recentMessageSummaries(group.id, document.documentElement.classList.contains('low-power') ? 12 : (document.documentElement.classList.contains('ios-safe') ? 20 : 80));
           const rendered = Array.from(groupMessagesEl.querySelectorAll('[data-mid]')).map(el => el.dataset.mid);
           const latestRendered = rendered.length ? rendered[rendered.length - 1] : '';
           const latestIndex = latestRendered ? all.findIndex(m => m.id === latestRendered) : -1;
@@ -1079,7 +1081,7 @@
           syncingGroupMessages = false;
         }
       }
-      const groupSyncTimer = setInterval(syncGroupMessages, 10000);
+      const groupSyncTimer = setInterval(syncGroupMessages, document.documentElement.classList.contains('low-power') ? 20000 : 10000);
       const onGroupVisible = () => syncGroupMessages();
       window.addEventListener('tp:visible', onGroupVisible);
       window.addEventListener('focus', onGroupVisible);
