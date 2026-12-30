@@ -1595,7 +1595,6 @@ html.low-power .orb,
 html.low-power .music-ambient,
 html.low-power .home-widget-ambient,
 html.low-power .boot-ring,
-html.low-power .chat-view::before,
 html.low-power .chat-view::after {
   display: none !important;
   animation: none !important;

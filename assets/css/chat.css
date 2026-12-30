@@ -2582,3 +2582,8 @@ html.ios-safe .chat-messages .msg-row {
   padding: 5px 11px !important;
   border-radius: 10px !important;
 }
+
+/* Keep the user's chat background visible in low-power mode. */
+html.low-power .chat-view::before {
+  display: block !important;
+}
