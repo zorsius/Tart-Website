@@ -18,7 +18,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <script>
     (function () {
-      var BUILD = '20261209cy';
+      var BUILD = '20261209cz';
       window.__TART_BUILD__ = BUILD;
       // Mark iOS before styles load so chat blur is disabled even with cached JS.
       if (/iP(hone|ad|od)/i.test(navigator.userAgent || '') ||
@@ -36,8 +36,13 @@
         var iosMatch = bootUa.match(/CPU iPhone OS (\d+)/);
         var cores = Number(navigator.hardwareConcurrency) || 0;
         var mem = Number(navigator.deviceMemory) || 0;
-        var oldIOS = isIOS && iosMatch && Number(iosMatch[1]) < 17;
-        if ((cores && cores <= 4) || (mem && mem <= 4) || oldIOS) {
+        var maxSide = Math.max((window.screen && window.screen.width) || 0, (window.screen && window.screen.height) || 0);
+        // Only older/weaker devices use the reduced mode. Modern phones keep
+        // the original visuals and features.
+        var oldIOSDevice = isIOS && cores && cores <= 4 &&
+          ((iosMatch && Number(iosMatch[1]) < 17) || maxSide === 896 || maxSide === 812 || maxSide === 736);
+        var weakAndroid = !isIOS && ((cores && cores <= 2) || (mem && mem <= 2));
+        if (oldIOSDevice || weakAndroid) {
           document.documentElement.classList.add('low-power');
         }
       } catch (e) {}
@@ -96,7 +101,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assets/css/app.css?v=20261209cy">
+  <link rel="stylesheet" href="assets/css/app.css?v=20261209cz">
 </head>
 <body>
   <div class="site-shell" id="siteShell">
@@ -132,31 +137,31 @@
 
   <noscript><p style="color:white;text-align:center;padding:2rem">请开启 JavaScript 以使用 Tart。</p></noscript>
 
-  <script src="assets/js/icons.js?v=20261209cy"></script>
-  <script src="assets/js/art.js?v=20261209cy"></script>
-  <script src="assets/js/db.js?v=20261209cy"></script>
-  <script src="assets/js/core.js?v=20261209cy"></script>
-  <script src="assets/js/diagnostics.js?v=20261209cy"></script>
-  <script src="assets/js/cardlib.js?v=20261209cy"></script>
-  <script src="assets/js/seed.js?v=20261209cy"></script>
-  <script src="assets/js/lock.js?v=20261209cy"></script>
-  <script src="assets/js/announcement.js?v=20261209cy"></script>
-  <script src="assets/js/anniversary.js?v=20261209cy"></script>
-  <script src="assets/js/notify.js?v=20261209cy"></script>
-  <script src="assets/js/settings.js?v=20261209cy"></script>
-  <script src="assets/js/backup.js?v=20261209cy"></script>
-  <script src="assets/js/contacts.js?v=20261209cy"></script>
-  <script src="assets/js/groups.js?v=20261209cy"></script>
-  <script src="assets/js/characters.js?v=20261209cy"></script>
-  <script src="assets/js/chat.js?v=20261209cy"></script>
-  <script src="assets/js/social.js?v=20261209cy"></script>
-  <script src="assets/js/media.js?v=20261209cy"></script>
-  <script src="assets/js/money.js?v=20261209cy"></script>
-  <script src="assets/js/whitenoise.js?v=20261209cy"></script>
-  <script src="assets/js/tools.js?v=20261209cy"></script>
-  <script src="assets/js/mail.js?v=20261209cy"></script>
-  <script src="assets/js/store.js?v=20261209cy"></script>
-  <script src="assets/js/home.js?v=20261209cy"></script>
-  <script src="assets/js/app.js?v=20261209cy"></script>
+  <script src="assets/js/icons.js?v=20261209cz"></script>
+  <script src="assets/js/art.js?v=20261209cz"></script>
+  <script src="assets/js/db.js?v=20261209cz"></script>
+  <script src="assets/js/core.js?v=20261209cz"></script>
+  <script src="assets/js/diagnostics.js?v=20261209cz"></script>
+  <script src="assets/js/cardlib.js?v=20261209cz"></script>
+  <script src="assets/js/seed.js?v=20261209cz"></script>
+  <script src="assets/js/lock.js?v=20261209cz"></script>
+  <script src="assets/js/announcement.js?v=20261209cz"></script>
+  <script src="assets/js/anniversary.js?v=20261209cz"></script>
+  <script src="assets/js/notify.js?v=20261209cz"></script>
+  <script src="assets/js/settings.js?v=20261209cz"></script>
+  <script src="assets/js/backup.js?v=20261209cz"></script>
+  <script src="assets/js/contacts.js?v=20261209cz"></script>
+  <script src="assets/js/groups.js?v=20261209cz"></script>
+  <script src="assets/js/characters.js?v=20261209cz"></script>
+  <script src="assets/js/chat.js?v=20261209cz"></script>
+  <script src="assets/js/social.js?v=20261209cz"></script>
+  <script src="assets/js/media.js?v=20261209cz"></script>
+  <script src="assets/js/money.js?v=20261209cz"></script>
+  <script src="assets/js/whitenoise.js?v=20261209cz"></script>
+  <script src="assets/js/tools.js?v=20261209cz"></script>
+  <script src="assets/js/mail.js?v=20261209cz"></script>
+  <script src="assets/js/store.js?v=20261209cz"></script>
+  <script src="assets/js/home.js?v=20261209cz"></script>
+  <script src="assets/js/app.js?v=20261209cz"></script>
 </body>
 </html>
