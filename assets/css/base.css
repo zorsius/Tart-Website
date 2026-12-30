@@ -1578,3 +1578,30 @@ html[data-font-scale] .site-shell {
 .chat-skin-preview.sms-skin i:nth-child(1) { width: 27px; margin-left: auto; }
 .chat-skin-preview.sms-skin i:nth-child(2) { width: 30px; }
 .chat-skin-preview.sms-skin i:nth-child(3) { width: 22px; margin-left: auto; }
+
+/* Low-power / older iPhone rendering mode */
+html.low-power *,
+html.low-power *::before,
+html.low-power *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.low-power .orb,
+html.low-power .music-ambient,
+html.low-power .home-widget-ambient,
+html.low-power .boot-ring,
+html.low-power .chat-view::before,
+html.low-power .chat-view::after {
+  display: none !important;
+  animation: none !important;
+}
+html.low-power .chat-scroll,
+html.low-power .screen-scroll,
+html.low-power .music-scroll {
+  -webkit-overflow-scrolling: touch;
+}
