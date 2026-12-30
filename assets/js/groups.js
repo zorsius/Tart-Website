@@ -215,7 +215,7 @@
   }
 
   async function pickGroupUserText(groupId) {
-    const messages = await TP.db.recentMessages(groupId, 400);
+    const messages = await TP.db.recentMessages(groupId, document.documentElement.classList.contains('low-power') ? 100 : 400);
     const userTexts = messages.filter(m => m.sender === 'user' && m.type === 'text' && m.text);
     return userTexts.length ? userTexts[Math.floor(Math.random() * userTexts.length)] : null;
   }

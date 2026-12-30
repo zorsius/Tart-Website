@@ -267,7 +267,7 @@
   }
 
   async function pickStolenUserMessage(contactId) {
-    const all = await TP.db.recentMessages(contactId, 400);
+    const all = await TP.db.recentMessages(contactId, document.documentElement.classList.contains('low-power') ? 100 : 400);
     const pool = all.filter(message => message.sender === 'user'
       && message.type === 'text'
       && String(message.text || '').trim()
@@ -644,7 +644,7 @@
     if (!contact || state.busy[contactId]) return false;
     if (Math.random() * 100 >= clamp(contact.behavior?.proactiveChance ?? 18, 5, 50)) return false;
     if (await isChatLocked(contactId)) return false;
-    const all = await TP.db.recentMessages(contactId, 200);
+    const all = await TP.db.recentMessages(contactId, document.documentElement.classList.contains('low-power') ? 50 : 200);
     const last = all[all.length - 1];
     if (last && last.sender === 'role' && Date.now() - last.createdAt < 1000 * 60 * 3) return false;
     const library = await getCardLibrary(contactId);
@@ -1422,7 +1422,7 @@
       if (!contact) return false;
       const now = Date.now();
       if (!force && Number(contact.userAvatarCooldownUntil || 0) > now) return false;
-      const recent = await TP.db.recentMessages(contactId, 100).catch(() => []);
+      const recent = await TP.db.recentMessages(contactId, document.documentElement.classList.contains('low-power') ? 20 : 100).catch(() => []);
       const pending = recent.some(m => m && m.meta?.userAvatarRequest && !m.meta?.userAvatarResolved && now - m.createdAt < 24 * 60 * 60 * 1000);
       if (pending) return false;
       contact.lastUserAvatarRequestAt = now;
@@ -1453,7 +1453,7 @@
       // 12h after accepting, 5h after declining. Manual avatar changes bypass this.
       if (!force && cooldownUntil > now) return false;
       if (!force) {
-        const recent = await TP.db.recentMessages(contactId, 100).catch(() => []);
+        const recent = await TP.db.recentMessages(contactId, document.documentElement.classList.contains('low-power') ? 20 : 100).catch(() => []);
         const pending = recent.some(m => m && m.meta?.roleAvatarRequest && !m.meta?.roleAvatarResolved && now - m.createdAt < 24 * 60 * 60 * 1000);
         if (pending) return false;
       }
@@ -2309,7 +2309,7 @@
           fresh.updatedAt = now;
           await TP.db.put('contacts', fresh);
         }
-        const pending = await TP.db.recentMessages(contact.id, 100).catch(() => []);
+        const pending = await TP.db.recentMessages(contact.id, document.documentElement.classList.contains('low-power') ? 20 : 100).catch(() => []);
         for (const message of pending) {
           if (message.meta?.roleAvatarRequest && !message.meta?.roleAvatarResolved) {
             message.meta = { ...message.meta, roleAvatarResolved: true, roleAvatarDecision: 'declined' };
@@ -2345,7 +2345,7 @@
         if (document.hidden || avatarPrompting) return;
         const fresh = await TP.db.get('contacts', contact.id).catch(() => null);
         if (!fresh || Number(fresh.avatarCooldownUntil || 0) > Date.now()) return;
-        const messages = await TP.db.recentMessages(contact.id, 100).catch(() => []);
+        const messages = await TP.db.recentMessages(contact.id, document.documentElement.classList.contains('low-power') ? 20 : 100).catch(() => []);
         const request = messages
           .filter(message => message.meta?.roleAvatarRequest && !message.meta?.roleAvatarResolved)
           .sort((a, b) => b.createdAt - a.createdAt)[0];
@@ -2404,7 +2404,7 @@
 
       async function maybeShowUserAvatarPrompt() {
         if (document.hidden || userAvatarPrompting) return;
-        const messages = await TP.db.recentMessages(contact.id, 100).catch(() => []);
+        const messages = await TP.db.recentMessages(contact.id, document.documentElement.classList.contains('low-power') ? 20 : 100).catch(() => []);
         const request = messages
           .filter(message => message.meta?.userAvatarRequest && !message.meta?.userAvatarResolved)
           .sort((a, b) => b.createdAt - a.createdAt)[0];
@@ -3479,7 +3479,7 @@
           contact.updatedAt = Date.now();
           if (fromRole) contact.avatarCooldownUntil = Date.now() + 12 * 60 * 60 * 1000;
           await TP.db.put('contacts', contact);
-          const pendingRequests = await TP.db.recentMessages(contact.id, 100).catch(() => []);
+          const pendingRequests = await TP.db.recentMessages(contact.id, document.documentElement.classList.contains('low-power') ? 20 : 100).catch(() => []);
           for (const request of pendingRequests) {
             if (request.meta?.roleAvatarRequest && !request.meta?.roleAvatarResolved) {
               request.meta = { ...request.meta, roleAvatarResolved: true };
