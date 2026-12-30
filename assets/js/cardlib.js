@@ -236,24 +236,26 @@
   async function ensureCharacterEmoji(ownerId) {
     if (!ownerId) return;
     try {
-      const cards = await TP.db.all('cards');
-      const existing = new Set(cards.map(c => c.id));
-      const rows = SYSTEM_EMOJI
-        .map((emoji, i) => ({ id: `sys_emoji_${ownerId}_${i}`, emoji, i }))
-        .filter(row => !existing.has(row.id))
-        .map(row => ({
-          id: row.id,
+      const rows = [];
+      for (let i = 0; i < SYSTEM_EMOJI.length; i++) {
+        const id = `sys_emoji_${ownerId}_${i}`;
+        if (await TP.db.get('cards', id)) continue;
+        rows.push({
+          id,
+          emoji: SYSTEM_EMOJI[i],
+          i,
           scope: 'character',
           ownerId,
           kind: 'emoji',
           groupId: null,
-          front: row.emoji,
+          front: SYSTEM_EMOJI[i],
           back: '',
           tag: '系统 emoji',
           system: true,
           known: true,
-          createdAt: Date.now() + row.i
-        }));
+          createdAt: Date.now() + i
+        });
+      }
       if (rows.length) await TP.db.bulkPut('cards', rows);
     } catch (err) {
       console.warn('Character emoji seed skipped', err);
@@ -263,6 +265,8 @@
   // 分组只能由用户手动创建，或由导入的 JSON 文件提供；清理旧版本自动生成的系统 emoji 分组。
   async function removeAutoGroups() {
     try {
+      if (document.documentElement.classList.contains('low-power')) return;
+      if (await TP.db.getMeta('autoGroupsCleanedV1', false)) return;
       const groups = await TP.db.all('cardGroups');
       const autoGroups = groups.filter(group => group.system === true
         || group.id === SYSTEM_EMOJI_GROUP_ID
@@ -276,6 +280,8 @@
         }
       }
       for (const group of autoGroups) await TP.db.remove('cardGroups', group.id);
+      if (!autoGroups.length) await TP.db.setMeta('autoGroupsCleanedV1', true);
+      else await TP.db.setMeta('autoGroupsCleanedV1', true);
     } catch (err) {
       console.warn('Auto group cleanup skipped', err);
     }
@@ -286,6 +292,8 @@
     const legacy = /modules\s*[\\/]\s*customReplies|customPeplyGroups?|customReplyGroups?/i;
     const matches = (value) => legacy.test(String(value || ''));
     try {
+      if (document.documentElement.classList.contains('low-power')) return;
+      if (await TP.db.getMeta('legacyRepliesCleanedV1', false)) return;
       const [groups, cards] = await Promise.all([TP.db.all('cardGroups'), TP.db.all('cards')]);
       const legacyGroups = groups.filter(group => matches(group.name) || matches(group.id));
       const legacyGroupIds = new Set(legacyGroups.map(group => group.id));
@@ -302,6 +310,7 @@
         }
       }
       for (const group of legacyGroups) await TP.db.remove('cardGroups', group.id);
+      await TP.db.setMeta('legacyRepliesCleanedV1', true);
       return { groups: legacyGroups.length, cards: removedCards };
     } catch (err) {
       console.warn('Legacy reply option cleanup skipped', err);
@@ -311,6 +320,7 @@
 
   async function ensureAllCharacterEmoji() {
     try {
+      if (document.documentElement.classList.contains('low-power')) return;
       const done = await TP.db.getMeta('characterEmojiV2', false);
       if (done) {
         await removeAutoGroups();

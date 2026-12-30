@@ -75,7 +75,7 @@
   }
 
   async function pickLetterCards(contactId, count = 3) {
-    const cards = await TP.db.all('cards');
+    const cards = await TP.db.replyCards(contactId, 0);
     const pool = TP.cardlib.replyCards(cards, contactId, ['text', 'note']);
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));

@@ -284,7 +284,7 @@
       });
     },
     async generateCharacterMoments() {
-      const [contacts, cards] = await Promise.all([TP.db.all('contacts'), TP.db.all('cards')]);
+      const [contacts, cards] = await Promise.all([TP.db.all('contacts'), TP.db.replyCards(null, document.documentElement.classList.contains('low-power') ? 20 : 40)]);
       if (!contacts.length) return { count: 0, reason: '还没有角色，先去联系人里添加一位吧' };
       if (!cards.length) return { count: 0, reason: '字卡库还是空的，角色没有内容可以发' };
       const chance = clamp(TP.settings.momentsChance ?? 20, 10, 50);
@@ -321,7 +321,7 @@
   };
 
   async function generateRoleComments(contacts) {
-    const [moments, cards] = await Promise.all([TP.db.all('moments'), TP.db.all('cards')]);
+    const [moments, cards] = await Promise.all([TP.db.all('moments'), TP.db.replyCards(null, document.documentElement.classList.contains('low-power') ? 20 : 40)]);
     // Roles only comment on the user's moments. They never comment on another
     // role's moment, and role-to-role friend relationships no longer exist.
     const recent = moments
@@ -660,7 +660,7 @@
   /* ---------------- forum home ---------------- */
   TP.screens.weibo = {
     async render() {
-      const [contacts, netizens, posts, cards] = await Promise.all([TP.db.all('contacts'), TP.db.all('netizens'), TP.db.all('weibo'), TP.db.all('cards')]);
+      const [contacts, netizens, posts, cards] = await Promise.all([TP.db.all('contacts'), TP.db.all('netizens'), TP.db.all('weibo'), TP.db.replyCards(null, document.documentElement.classList.contains('low-power') ? 20 : 40)]);
       posts.sort((a, b) => b.createdAt - a.createdAt);
       const user = currentUser();
       const followed = new Set(followedIds());
@@ -1048,7 +1048,7 @@
   }
 
   async function generateForumActivity() {
-    const [contacts, netizens, cards, existingPosts] = await Promise.all([TP.db.all('contacts'), TP.db.all('netizens'), TP.db.all('cards'), TP.db.all('weibo')]);
+    const [contacts, netizens, cards, existingPosts] = await Promise.all([TP.db.all('contacts'), TP.db.all('netizens'), TP.db.replyCards(null, document.documentElement.classList.contains('low-power') ? 20 : 40), TP.db.all('weibo')]);
     const recentText = existingPosts.sort((a, b) => b.createdAt - a.createdAt).slice(0, 6).map(p => p.text).filter(Boolean).join('\n').slice(0, 1400);
     let world = '';
     try { world = await TP.worldbook.buildContext(recentText); } catch (_) {}
@@ -1109,7 +1109,7 @@
   }
 
   async function generateForumInteractions() {
-    const [contacts, netizens, posts, cards] = await Promise.all([TP.db.all('contacts'), TP.db.all('netizens'), TP.db.all('weibo'), TP.db.all('cards')]);
+    const [contacts, netizens, posts, cards] = await Promise.all([TP.db.all('contacts'), TP.db.all('netizens'), TP.db.all('weibo'), TP.db.replyCards(null, document.documentElement.classList.contains('low-power') ? 20 : 40)]);
     if (!posts.length) return { count: 0, reason: '论坛还没有动态可以互动' };
     const configured = aiForumReady();
     const recent = posts.slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 12);
