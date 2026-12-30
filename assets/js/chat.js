@@ -284,7 +284,8 @@
     try {
       // Avatars are never part of the reply pool; skipping them avoids
       // carrying large image data URLs in memory during every role reply.
-      const all = (await TP.db.all('cards')).map(TP.cardlib.normalizeCard);
+      const stickerLimit = document.documentElement.classList.contains('low-power') ? 20 : 40;
+      const all = (await TP.db.replyCards(contactId, stickerLimit)).map(TP.cardlib.normalizeCard);
       return {
         all,
         text: TP.cardlib.libraryCards(all, contactId, 'text'),
@@ -1131,7 +1132,7 @@
       );
     } else if (action === 'send') {
       const target = pick(others);
-      const cards = await TP.db.all('cards');
+      const cards = await TP.db.replyCards(target.id, document.documentElement.classList.contains('low-power') ? 20 : 40);
       const card = TP.cardlib.pickFrom(cards, target.id, ['text', 'note', 'emoji']);
       if (!card) {
         await createMessage(contactId, {
@@ -2361,7 +2362,7 @@
       async function resolveUserAvatarRequest(requestMessage) {
         const freshMessage = await TP.db.get('messages', requestMessage.id).catch(() => null);
         if (!freshMessage || freshMessage.meta?.userAvatarResolved) return;
-        const cards = await TP.db.all('cards').catch(() => []);
+        const cards = await TP.db.sampleCards({ scope: 'user', kind: 'avatar', limit: document.documentElement.classList.contains('low-power') ? 20 : 100 }).catch(() => []);
         const pool = cards.filter(card => card.scope === 'user' && card.kind === 'avatar' &&
           card.dataUrl && !TP.cardlib.isCardDisabled(card));
         if (!pool.length) {
@@ -2589,7 +2590,7 @@
             input.value = input.value.slice(0, -1);
             updateSendBtn();
           });
-          TP.db.all('cards').then(cards => {
+          TP.db.sampleCards({ scope: 'user', kind: 'emoji', limit: 200 }).then(cards => {
             const custom = TP.cardlib.cardsIn(cards, { scope: 'user', kind: 'emoji' }).filter(card => !TP.cardlib.isSystemCard(card));
             const group = body.querySelector('#userEmojiGroup');
             const grid = body.querySelector('#userEmojiGrid');
@@ -2607,7 +2608,10 @@
             closePanels();
             TP.router.go({ name: 'cards', params: { scope: 'user', kind: 'sticker' } });
           });
-          Promise.all([TP.db.all('cards'), TP.db.all('cardGroups')]).then(([cards, groups]) => {
+          Promise.all([
+            TP.db.sampleCards({ scope: 'user', kind: 'sticker', limit: document.documentElement.classList.contains('low-power') ? 20 : 60 }),
+            TP.db.all('cardGroups')
+          ]).then(([cards, groups]) => {
             const box = body.querySelector('.sticker-library-groups');
             if (!box) return;
             const stickers = TP.cardlib.cardsIn(cards, { scope: 'user', kind: 'sticker' });
@@ -3289,7 +3293,7 @@
 
       /* ---- pat ---- */
       async function openPatPicker() {
-        const cards = await TP.db.all('cards');
+        const cards = await TP.db.replyCards(contact.id, document.documentElement.classList.contains('low-power') ? 10 : 40);
         const pats = TP.cardlib.replyCards(cards, contact.id, ['pat']);
         if (!pats.length) {
           const go = await TP.ui.dialog({ title: '还没有拍一拍字卡', message: '公用字卡库或 TA 的专属字卡库里还没有「拍一拍」素材。要先添加一张吗？', confirmText: '去字卡库' });
@@ -3415,7 +3419,7 @@
       /* ---- avatar request ---- */
       function openAvatarRequest({ fromRole = false } = {}) {
         let chosen = null;
-        const cardsPromise = TP.db.all('cards').then(cards => TP.cardlib.libraryCards(cards, contact.id, 'avatar'));
+        const cardsPromise = TP.db.sampleCards({ scope: 'user', kind: 'avatar', limit: document.documentElement.classList.contains('low-power') ? 20 : 100 }).then(cards => TP.cardlib.libraryCards(cards, contact.id, 'avatar'));
         const handle = TP.ui.sheet({
           title: fromRole ? `帮 ${contact.name} 换头像` : `更换 ${contact.name} 的头像`,
           subtitle: fromRole ? 'TA 主动请你来选一个新头像。' : '直接从相册、本地图片或字卡库选择；手动更换不受冷却限制。',
@@ -3496,7 +3500,7 @@
 
       /* ---- remark request ---- */
       async function openRemarkRequest() {
-        const cards = await TP.db.all('cards');
+        const cards = await TP.db.replyCards(contact.id, document.documentElement.classList.contains('low-power') ? 10 : 40);
         const notes = TP.cardlib.replyCards(cards, contact.id, ['note']);
         if (!notes.length) {
           const go = await TP.ui.dialog({ title: '还没有备注字卡', message: '改备注只能从字卡库的「备注」栏随机抽取。要先添加备注字卡吗？', confirmText: '去字卡库' });

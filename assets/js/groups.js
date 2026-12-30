@@ -246,7 +246,7 @@
       ? 1
       : (Math.random() < 0.55 ? 1 : randomInt(2, maxResponders));
     const responders = shuffled.slice(0, replyCount);
-    const cards = await TP.db.all('cards');
+    const cards = await TP.db.replyCards(null, document.documentElement.classList.contains('low-power') ? 20 : 40);
     const history = (await TP.db.recentMessages(group.id, document.documentElement.classList.contains('low-power') ? 40 : 80))
       .filter(m => ['user', 'role'].includes(m.sender) && m.type === 'text' && m.text);
     let sent = 0;
@@ -633,7 +633,7 @@
     const targets = ids.length ? ids.map(id => contacts.find(c => c.id === id)).filter(Boolean) : contacts;
     const options = Array.isArray(meta.options) ? meta.options : [];
     const type = meta.surveyType || 'plain';
-    const cards = await TP.db.all('cards');
+    const cards = await TP.db.replyCards(null, 20);
     const answers = targets.map(member => {
       let answer = '';
       if (type === 'single') answer = options[Math.floor(Math.random() * options.length)] || '';
@@ -1300,7 +1300,7 @@
           body.innerHTML = SYSTEM_EMOJI_GROUPS.map(([name, list]) => `<div class="emoji-group"><h4>${name}</h4><div class="emoji-grid">${list.map(e => `<button class="emoji-item" data-group-emoji="${e}">${e}</button>`).join('')}</div></div>`).join('') +
             `<div class="emoji-group user-emoji-group" id="groupUserEmojiGroup" hidden><h4>我的字卡 · emoji</h4><div class="emoji-grid" id="groupUserEmojiGrid"></div></div>`;
           body.querySelectorAll('[data-group-emoji]').forEach(btn => btn.addEventListener('click', () => insertAtCursor(btn.dataset.groupEmoji)));
-          TP.db.all('cards').then(cards => {
+          TP.db.sampleCards({ scope: 'user', kind: 'emoji', limit: 200 }).then(cards => {
             const custom = TP.cardlib.cardsIn(cards, { scope: 'user', kind: 'emoji' }).filter(card => !TP.cardlib.isSystemCard(card));
             const groupEl = body.querySelector('#groupUserEmojiGroup');
             const grid = body.querySelector('#groupUserEmojiGrid');
@@ -1315,7 +1315,10 @@
         } else {
           body.innerHTML = `<div class="sticker-section-head"><h4>用户字卡库 · 表情包</h4><button class="text-action" id="groupGoSticker">${TP.icon('plus', 14)} 添加表情包</button></div><div class="sticker-library-groups"><span class="sticker-loading">正在读取…</span></div>`;
           body.querySelector('#groupGoSticker').addEventListener('click', () => { closePanels(); TP.router.go({ name: 'cards', params: { scope: 'user', kind: 'sticker' } }); });
-          Promise.all([TP.db.all('cards'), TP.db.all('cardGroups')]).then(([cards, groups]) => {
+          Promise.all([
+            TP.db.sampleCards({ scope: 'user', kind: 'sticker', limit: document.documentElement.classList.contains('low-power') ? 20 : 60 }),
+            TP.db.all('cardGroups')
+          ]).then(([cards, groups]) => {
             const box = body.querySelector('.sticker-library-groups');
             if (!box) return;
             const stickers = TP.cardlib.cardsIn(cards, { scope: 'user', kind: 'sticker' });
@@ -1352,7 +1355,7 @@
           } catch (_) { TP.ui.toast('照片读取失败', { type: 'error' }); }
         }
         if (action === 'nudge') {
-          const cards = await TP.db.all('cards');
+          const cards = await TP.db.replyCards(null, 20);
           const available = members.filter(member => TP.cardlib.replyCards(cards, member.id, ['text', 'note', 'sticker', 'emoji', 'pat']).length);
           if (!available.length) { TP.ui.toast('群角色还没有可发送的字卡', { type: 'error' }); return; }
           const member = available[Math.floor(Math.random() * available.length)];
@@ -1369,7 +1372,7 @@
           scheduleGroupRecall(group, message, member);
         }
         if (action === 'pat') {
-          const cards = await TP.db.all('cards');
+          const cards = await TP.db.sampleCards({ scope: 'user', kind: 'pat', limit: 200 });
           const pats = TP.cardlib.cardsIn(cards, { scope: 'user', kind: 'pat' });
           if (!pats.length) { TP.ui.toast('用户专属字卡库里还没有拍一拍', { type: 'error' }); return; }
           const value = await TP.ui.actionSheet({ title: '选择拍一拍', options: pats.slice(0, 12).map(card => ({ label: card.front || '轻轻拍了拍你', icon: 'hand', value: card.id })) });

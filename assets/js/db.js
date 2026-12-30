@@ -320,6 +320,72 @@
     }
   }
 
+  function cardBelongsTo(card, ownerId) {
+    if (ownerId === null || ownerId === undefined) return true;
+    const scope = card.scope || 'public';
+    return scope === 'public' || scope === 'user' || (scope === 'character' && card.ownerId === ownerId);
+  }
+
+  // Read a compact reply library: all text/note/emoji/pat cards plus a random
+  // sample of sticker images. Sticker images are the main memory spike when a
+  // user has accumulated hundreds of them.
+  async function replyCards(ownerId = null, stickerLimit = 40) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('cards', 'readonly');
+      const out = [];
+      const stickers = [];
+      let stickerSeen = 0;
+      const req = tx.objectStore('cards').openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(out.concat(stickers)); return; }
+        const card = cursor.value;
+        if (!cardBelongsTo(card, ownerId)) { cursor.continue(); return; }
+        const kind = card.kind || 'text';
+        if (kind === 'sticker') {
+          stickerSeen++;
+          if (stickers.length < stickerLimit) stickers.push(card);
+          else {
+            const slot = Math.floor(Math.random() * stickerSeen);
+            if (slot < stickerLimit) stickers[slot] = card;
+          }
+        } else if (['text', 'note', 'emoji', 'pat'].includes(kind)) {
+          out.push(card);
+        }
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function sampleCards({ scope = 'user', kind = 'sticker', ownerId = '', limit = 40 } = {}) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('cards', 'readonly');
+      const out = [];
+      let seen = 0;
+      const req = tx.objectStore('cards').openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(out); return; }
+        const card = cursor.value;
+        const cardScope = card.scope || 'public';
+        const owned = cardScope === scope && (scope !== 'character' || card.ownerId === ownerId);
+        if (owned && (card.kind || 'text') === kind) {
+          seen++;
+          if (out.length < limit) out.push(card);
+          else {
+            const slot = Math.floor(Math.random() * seen);
+            if (slot < limit) out[slot] = card;
+          }
+        }
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
   async function transaction(storeNames, mode, executor) {
     const db = await open();
     return new Promise((resolve, reject) => {
@@ -339,6 +405,7 @@
   window.TP.db = {
     open, get, all, count, put, bulkPut, remove, clear, getAllBy, getMeta, setMeta, transaction,
     recentMessages, recentMessageSummaries, messagesBefore, latestMessage, photosBefore, momentsBefore, latestPhoto,
+    replyCards, sampleCards,
     clearTranslations, messageImageRefs,
     stores: STORES
   };
