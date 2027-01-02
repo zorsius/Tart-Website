@@ -3419,7 +3419,23 @@
       /* ---- avatar request ---- */
       function openAvatarRequest({ fromRole = false } = {}) {
         let chosen = null;
-        const cardsPromise = TP.db.sampleCards({ scope: 'user', kind: 'avatar', limit: document.documentElement.classList.contains('low-power') ? 20 : 100 }).then(cards => TP.cardlib.libraryCards(cards, contact.id, 'avatar'));
+        const avatarLimit = document.documentElement.classList.contains('low-power') ? 20 : 100;
+        const cardsPromise = Promise.all([
+          TP.db.sampleCards({ scope: 'public', kind: 'avatar', limit: avatarLimit }),
+          TP.db.sampleCards({ scope: 'user', kind: 'avatar', limit: avatarLimit }),
+          TP.db.sampleCards({ scope: 'character', ownerId: contact.id, kind: 'avatar', limit: avatarLimit })
+        ]).then(parts => {
+          const all = parts.flat();
+          const seen = new Set();
+          return [
+            ...TP.cardlib.libraryCards(all, contact.id, 'avatar'),
+            ...TP.cardlib.cardsIn(all, { scope: 'user', kind: 'avatar' })
+          ].filter(card => {
+            if (!card || !card.dataUrl || seen.has(card.id)) return false;
+            seen.add(card.id);
+            return true;
+          });
+        });
         const handle = TP.ui.sheet({
           title: fromRole ? `帮 ${contact.name} 换头像` : `更换 ${contact.name} 的头像`,
           subtitle: fromRole ? 'TA 主动请你来选一个新头像。' : '直接从相册、本地图片或字卡库选择；手动更换不受冷却限制。',
