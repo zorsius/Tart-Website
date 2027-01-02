@@ -9,8 +9,14 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
+  function dateFromISO(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
+    if (!match) return null;
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  }
+
   function daysTogether(value) {
-    const start = value ? new Date(`${value}T00:00:00`) : new Date();
+    const start = dateFromISO(value) || new Date();
     if (Number.isNaN(start.getTime())) return 1;
     const today = new Date();
     const startMid = new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime();
@@ -375,7 +381,7 @@
       const contact = contacts.find(c => c.id === TP.settings.countdownContactId) || contacts[0] || null;
       const selected = contact?.anniversaryDate || TP.settings.countdownDate || formatISODate(new Date());
       const days = daysTogether(selected);
-      const view = new Date(`${selected}T00:00:00`);
+      const view = dateFromISO(selected) || new Date();
       view.setDate(1);
       const html = `<div class="app-view calendar-view">
         ${TP.ui.navbar('日历', { back: true })}
@@ -398,7 +404,7 @@
       return { html };
     },
     mount(root) {
-      let view = new Date(`${TP.settings.countdownDate || formatISODate(new Date())}T00:00:00`);
+      let view = dateFromISO(TP.settings.countdownDate || formatISODate(new Date())) || new Date();
       view.setDate(1);
       const selected = () => TP.settings.countdownDate || formatISODate(new Date());
       const body = root.querySelector('#calendarScreenBody');
@@ -411,12 +417,13 @@
         body.querySelector('[data-cal-next]')?.addEventListener('click', () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); rerender(); });
         body.querySelectorAll('[data-cal-pick]').forEach(btn => btn.addEventListener('click', async () => {
           const date = btn.dataset.calPick;
-          const contact = TP.settings.countdownContactId ? await TP.db.get('contacts', TP.settings.countdownContactId) : null;
+          const contacts = await TP.db.all('contacts');
+          const contact = contacts.find(item => item.id === TP.settings.countdownContactId) || contacts[0] || null;
           if (contact) {
             contact.anniversaryDate = date;
             await TP.db.put('contacts', contact);
           }
-          await TP.theme.updateSettings({ countdownDate: date });
+          await TP.theme.updateSettings({ countdownDate: date, ...(contact ? { countdownContactId: contact.id } : {}) });
           TP.router.refresh();
         }));
       };
